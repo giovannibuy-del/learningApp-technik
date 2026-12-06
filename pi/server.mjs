@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:https';
+import { createServer as createLoopbackServer } from 'node:http';
+import { accessAccount, createAccessVerifier, validEmail } from './cloudflare-access.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from './build/index.js';
 import { htmlPractice } from './html-practice.mjs';
@@ -12,6 +14,23 @@ if (![OWNER_EMAIL, LUMIO_CREDENTIALS, LUMIO_DB, LUMIO_CERT, LUMIO_KEY, LUMIO_ORI
 }
 const origin = new URL(LUMIO_ORIGIN);
 if (origin.protocol !== 'https:' || origin.origin !== LUMIO_ORIGIN) throw new Error('LUMIO_ORIGIN muss ein HTTPS-Origin sein.');
+const { LUMIO_ACCESS_ORIGIN, LUMIO_ACCESS_ISSUER, LUMIO_ACCESS_AUD,
+  LUMIO_ACCESS_OWNER_EMAIL, LUMIO_ACCESS_PORT } = process.env;
+const accessEnabled = [LUMIO_ACCESS_ORIGIN, LUMIO_ACCESS_ISSUER, LUMIO_ACCESS_AUD,
+  LUMIO_ACCESS_OWNER_EMAIL, LUMIO_ACCESS_PORT].some(value => value !== undefined);
+let accessOrigin, accessPort, verifyAccess;
+if (accessEnabled) {
+  accessOrigin = new URL(LUMIO_ACCESS_ORIGIN);
+  accessPort = Number(LUMIO_ACCESS_PORT || 8080);
+  if (accessOrigin.protocol !== 'https:' || accessOrigin.origin !== LUMIO_ACCESS_ORIGIN
+    || accessOrigin.port || !validEmail(LUMIO_ACCESS_OWNER_EMAIL)
+    || !Number.isInteger(accessPort) || accessPort < 1024 || accessPort > 65535) {
+    throw new Error('Cloudflare-Access-Adresse, lokaler Port oder Admin-E-Mail ist ungültig.');
+  }
+  verifyAccess = createAccessVerifier({issuer: LUMIO_ACCESS_ISSUER, audience: LUMIO_ACCESS_AUD});
+}
+const accessOwner = LUMIO_ACCESS_OWNER_EMAIL?.toLowerCase();
+const localOwner = OWNER_EMAIL.toLowerCase();
 process.umask(0o077);
 
 const credentials = new Map();
@@ -80,24 +99,23 @@ function authenticatedEmail(authorization) {
 
 const maxBody = 8_000_000;
 let queue = Promise.resolve();
-const server = createServer({
-  cert: readFileSync(LUMIO_CERT),
-  key: readFileSync(LUMIO_KEY),
-  requestTimeout: 30_000
-}, async (incoming, outgoing) => {
+function handler(requestOrigin, access) {
+ return async (incoming, outgoing) => {
   try {
     const target = incoming.url;
-    if (incoming.headers.host !== origin.host || !target?.startsWith('/') || new URL(target, origin).origin !== origin.origin) {
+    if (incoming.headers.host !== requestOrigin.host || !target?.startsWith('/') || new URL(target, requestOrigin).origin !== requestOrigin.origin) {
       outgoing.writeHead(400).end();
       return;
     }
-    const email = authenticatedEmail(incoming.headers.authorization);
+    const email = access
+      ? accessAccount(await verifyAccess(incoming.headers['cf-access-jwt-assertion']), accessOwner, localOwner)
+      : authenticatedEmail(incoming.headers.authorization);
     if (!email) {
       outgoing.writeHead(401, {
-        'WWW-Authenticate': 'Basic realm="Lumio Technik", charset="UTF-8"',
+        ...(access ? {} : {'WWW-Authenticate': 'Basic realm="Lumio Technik", charset="UTF-8"'}),
         'Cache-Control': 'no-store',
         'Content-Type': 'text/plain; charset=utf-8'
-      }).end('Bitte mit deinem lokalen Lumio-Zugang anmelden.');
+      }).end(access ? 'Eine gültige Cloudflare-Access-Anmeldung ist erforderlich.' : 'Bitte mit deinem lokalen Lumio-Zugang anmelden.');
       return;
     }
 
@@ -123,8 +141,8 @@ const server = createServer({
       }
       body = Buffer.concat(chunks);
     }
-    const request = new Request(new URL(target, origin), { method, headers, body });
-    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true }));
+    const request = new Request(new URL(target, requestOrigin), { method, headers, body });
+    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: access ? 'cloudflare' : 'local' }));
     queue = responseTask.catch(() => {});
     const response = await responseTask;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
@@ -134,7 +152,18 @@ const server = createServer({
     if (!outgoing.headersSent) outgoing.writeHead(500);
     outgoing.end();
   }
-});
+ };
+}
+const server = createServer({
+  cert: readFileSync(LUMIO_CERT), key: readFileSync(LUMIO_KEY), requestTimeout: 30_000,
+}, handler(origin, false));
 server.listen(Number(origin.port || 443), process.env.LUMIO_BIND || '127.0.0.1', () => {
   console.log('Lumio Technik ist erreichbar unter ' + origin.origin);
 });
+
+if (accessEnabled) {
+  createLoopbackServer({requestTimeout: 30_000}, handler(accessOrigin, true))
+    .listen(accessPort, '127.0.0.1', () => {
+      console.log('Cloudflare-Tunnel-Origin lauscht auf 127.0.0.1:' + accessPort);
+    });
+}

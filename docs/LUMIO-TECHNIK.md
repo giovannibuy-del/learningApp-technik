@@ -95,3 +95,31 @@ verwendet die App die Standardlevels des gewählten Spiels.
 Mit «Spiel testen» startet ein Testlauf mit den aktuellen Eingaben aus dem
 Editor. Er ist auch vor dem Speichern oder Abschliessen des Lernpfads möglich
 und beeinflusst keine persönlichen Lernfortschritte.
+
+## Cloudflare Access
+
+Der Pi kann zusätzlich zum lokalen HTTPS-Zugang einen HTTP-Listener für
+`cloudflared` auf `127.0.0.1` starten. Beide Zugänge nutzen dieselbe
+SQLite-Datenbank. Der Tunnel-Listener prüft die Cloudflare-Signatur, die
+Gültigkeit, den Team-Aussteller und die App-Audience des Access-Tokens.
+
+Für die Inbetriebnahme zuerst eine Cloudflare-Access-Anwendung für den
+gewünschten Hostnamen anlegen und One-time PIN sowie die zugelassenen Adressen
+konfigurieren. Danach die Tunnel-Anwendung auf
+`http://127.0.0.1:8080` richten und «Protect with Access» aktivieren.
+Die Route übernimmt den öffentlichen Hostnamen als HTTP-Host-Header.
+
+In `~/.config/lumio-technik/server.env` ergänzen:
+
+```ini
+LUMIO_ACCESS_ORIGIN=https://lernen.example.test
+LUMIO_ACCESS_ISSUER=https://team.cloudflareaccess.com
+LUMIO_ACCESS_AUD=<Audience-Tag der Access-Anwendung>
+LUMIO_ACCESS_OWNER_EMAIL=<freigegebene Admin-Mailadresse>
+LUMIO_ACCESS_PORT=8080
+```
+
+Die signierte Admin-Adresse wird auf das bestehende lokale Eigentümerkonto
+abgebildet. Andere Lernende brauchen einen Benutzer-Eintrag mit derselben
+E-Mail-Adresse in Lumio sowie die gewünschte Gruppenfreigabe. Ein zusätzlicher
+lokaler Zugangsschlüssel ist für den Cloudflare-Zugang nicht erforderlich.

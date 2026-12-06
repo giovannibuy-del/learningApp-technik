@@ -9,12 +9,7 @@ const initial=vm.runInNewContext('('+app.match(/const initial=(.*);\nconst KEY=/
 const companion=vm.runInNewContext('('+app.match(/const defaultCompanion=(.*);\nfunction normalizeCompanion/)[1]+')');
 const seed={topics:pi ? [...htmlPractice, ...piCourses.map(course => ({course}))] : [{course:initial}],companion};
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webp':'image/webp','.png':'image/png','.gif':'image/gif'};
-const assets={};function walk(folder){for(const entry of fs.readdirSync(folder,{withFileTypes:true})){if(['server','.openai'].includes(entry.name))continue;const p=path.join(folder,entry.name);if(entry.isDirectory()){walk(p);continue}const ext=path.extname(p),type=types[ext];if(!type)continue;const key='/'+path.relative(dir,p).split(path.sep).join('/');if(['.html','.js','.css','.json'].includes(ext)){let text=fs.readFileSync(p,'utf8');if(key==='/app.js')text=text.replace(/const initial=.*;\nconst KEY=/,'const initial={title:"Lernraum",chapters:[]};\nconst KEY=');if(pi && key==='/auth.js')text=text
- .replace('Die Anmeldung erfolgt über ChatGPT.', 'Die Anmeldung erfolgt mit einem lokalen Raspberry-Pi-Zugang.')
- .replace('Benutzer melden sich mit dem hier hinterlegten ChatGPT-Konto an.', 'Benutzer melden sich mit der hier hinterlegten E-Mail-Adresse und ihrem lokalen Zugangsschlüssel an.')
- .replace('E-Mail des ChatGPT-Kontos', 'E-Mail für den lokalen Zugang')
- .replace('Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.', 'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.');
-assets[key]={type,text}}else assets[key]={type,base64:fs.readFileSync(p).toString('base64')}}}walk(dir);
+const assets={};function walk(folder){for(const entry of fs.readdirSync(folder,{withFileTypes:true})){if(['server','.openai'].includes(entry.name))continue;const p=path.join(folder,entry.name);if(entry.isDirectory()){walk(p);continue}const ext=path.extname(p),type=types[ext];if(!type)continue;const key='/'+path.relative(dir,p).split(path.sep).join('/');if(['.html','.js','.css','.json'].includes(ext)){let text=fs.readFileSync(p,'utf8');if(key==='/app.js')text=text.replace(/const initial=.*;\nconst KEY=/,'const initial={title:"Lernraum",chapters:[]};\nconst KEY=');assets[key]={type,text}}else assets[key]={type,base64:fs.readFileSync(p).toString('base64')}}}walk(dir);
 const rulesFactory = createGameRules.toString();
 if (pi) {
   assets['/learning-games.js'] = {
