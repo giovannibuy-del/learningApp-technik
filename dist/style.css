@@ -19,3 +19,7 @@
   border-radius: 10px;
 }
 .admin-card legend { padding: 0 4px; color: var(--muted); }
+
+.topic-delete { margin-top: 16px; }
+button.danger-button { color: #9b2f30; border-color: #dcaeaf; }
+button.danger-button:hover { background: #fff0f0; }

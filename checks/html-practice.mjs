@@ -110,3 +110,41 @@ assert.match(run('course()'), /Genau richtig/);
 assert.match(run('state.current=0;course()'), /value="3"/);
 assert.match(run('quizFields({format:"fill"},"<script>")'), /&lt;script&gt;/);
 console.log('PASS: 50 HTML-Aufgaben, 18 Notion-Aufgaben, Datenmigration, Fortschritt, Rollen, Auswahl und Lückentext.');
+
+let removals = await json('/api/state');
+const snapshot = structuredClone(removals);
+removals.topics = removals.topics.filter(topic => topic.id !== first);
+assert.equal((await request('/api/state', 'learner', 'PUT', removals)).status, 403);
+assert.equal((await request('/api/state', 'owner', 'PUT', {...removals,version:removals.version - 1})).status, 409);
+assert.deepEqual((await json('/api/state', 'learner')).topics[0].done, [3,0]);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM topic_assignments').get().n, 1);
+removals = await json('/api/state', 'owner', 'PUT', removals);
+assert(!removals.topics.some(topic => topic.id === first));
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM topic_assignments').get().n, 0);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM progress WHERE topic_id = ?').get(first).n, 0);
+assert.deepEqual(removals.topics.find(topic => topic.id === 'old').done, [0]);
+assert.deepEqual((await json('/api/state', 'learner')).topics, []);
+const empty = await json('/api/state', 'owner', 'PUT', {...removals,topics:[]});
+assert.deepEqual(empty.topics, []);
+const recreated = await json('/api/state', 'owner', 'PUT', {
+  ...empty, topics: [{course:snapshot.topics[0].course}],
+});
+assert.equal(recreated.topics.length,1);
+
+let confirmed = false;
+let deletedId;
+ui.confirm = () => confirmed;
+ui.deleteServerTopic = async id => {deletedId=id;};
+run('sessionUser.role="admin"; view="admin"; render()');
+assert.match(elements['#content'].innerHTML,/Oberbegriff löschen/);
+await run('deleteActiveTopic()');
+assert.equal(deletedId,undefined);
+confirmed = true;
+await run('deleteActiveTopic()');
+assert.equal(deletedId,first);
+ui.empty = empty;
+run('state=normalizeState(empty);render()');
+assert.match(elements['#content'].innerHTML,/id="new-topic"/);
+assert.match(elements['#content'].innerHTML,/Keine Oberbegriffe vorhanden/);
+assert.equal(typeof elements['#new-topic'].onsubmit,'function');
+console.log('PASS: Löschen mit Bestätigung, Adminrechte, Versionskonflikte, Aufräumen und leeren Lernraum wieder befüllen.');
