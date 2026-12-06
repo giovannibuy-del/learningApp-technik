@@ -48,8 +48,7 @@ Description=Lumio Technik
 
 [Service]
 Type=simple
-WorkingDirectory="$root"
-EnvironmentFile="$config/server.env"
+EnvironmentFile=%h/.config/lumio-technik/server.env
 ExecStart="$node" "$root/pi/server.mjs"
 Restart=on-failure
 RestartSec=3
