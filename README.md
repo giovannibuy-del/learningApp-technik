@@ -79,3 +79,5 @@ Die Quellbildfolgen liegen in `artwork/milo/`. Mit Pillow neu erzeugen:
 ```sh
 python3 scripts/build-milo-gifs.py
 ```
+
+Die eigenständige Technikversion für den Raspberry Pi ist in [Lumio Technik](docs/LUMIO-TECHNIK.md) beschrieben.

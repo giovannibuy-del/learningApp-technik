@@ -1,0 +1,66 @@
+# Lumio Technik auf dem Raspberry Pi
+
+Die eigenständige Lernversion verbindet HTML-Struktur und -Semantik mit der
+Temperaturüberwachung eines Technikraums. Der Kurs **Webtechnologie · 5. Tag**
+enthält die vier Exit-Ticket-Fragen aus dem [Notion-Unterrichtsentwurf](https://app.notion.com/p/42e39bc5a3ab80d2b068ec07a13883b7)
+als Multiple-Choice-Fragen und ergänzt sie um das HTML-Grundgerüst und
+semantische Bereiche. Der Kurs **Elektrotechnik · Messkette im Technikraum**
+behandelt Messwertalter, NTC-Spannungsteiler, 4–20-mA-Skalierung und Hysterese.
+Messwerte und Grenzwerte sind Übungsdaten. Ein realer Analogfühler würde einen
+externen ADC und eine zum Eingang passende Messschaltung erfordern.
+
+## Technische Umsetzung
+
+Node.js stellt die HTTPS-Verbindung bereit und reicht jede Anfrage nach lokaler
+Anmeldung an die bestehende App-Logik weiter. Der Server setzt die Identität
+anhand des geprüften Zugangsschlüssels selbst. Dadurch basieren Berechtigungen
+für Assets, Lerninhalte und API auf derselben Identität. Zugangsschlüssel
+haben 256 Bit Zufallsentropie und werden serverseitig als SHA-256-Hashes
+gespeichert. Die App-Rollen und Gruppenzuordnungen werden in SQLite geprüft.
+
+SQLite nutzt dieselben Migrationen wie D1 und legt Kurse und Lernfortschritt
+auf dem Pi ab. Schreibserien laufen in Transaktionen. Der lokale Server
+bearbeitet Worker-Anfragen nacheinander, damit parallele Änderungen am
+Fortschritt konsistent bleiben. Die Technikkurse werden beim ersten Zugriff
+auf eine leere Datenbank eingerichtet. Der Pi startet mit einer eigenen
+Datenbank. Ein Transfer produktiver D1-Daten wäre ein separater Migrationsschritt.
+
+## Installation
+
+Voraussetzungen sind Raspberry Pi OS mit systemd, Node.js 22.13 oder neuer,
+OpenSSL und ein freier Port 8443. Die Befehle im geklonten Repository als
+vorgesehener Dienstbenutzer ausführen.
+
+```sh
+./pi/install.sh 192.168.1.202 admin@example.test
+```
+
+Die Admin-E-Mail durch die gewünschte Adresse ersetzen. Die App ist danach
+unter `https://192.168.1.202:8443` erreichbar. Das Setup erzeugt ein lokales
+Zertifikat mit der Pi-IP als SAN. Den ausgegebenen SHA-256-Fingerabdruck prüfen
+und das Zertifikat auf den vorgesehenen Browsergeräten als vertrauenswürdig
+einrichten oder ein bereits vertrauenswürdiges Zertifikat im Server-Setup
+hinterlegen. Für die Anmeldung die Admin-E-Mail und den lokalen Schlüssel
+verwenden. Den Schlüssel aus `~/.config/lumio-technik/initial-owner-token`
+sicher ablegen und diese Klartextdatei danach entfernen. Für einen Dienststart
+vor der ersten Anmeldung `sudo loginctl enable-linger pi` ausführen.
+
+Weitere Benutzer zuerst mit Gruppe im App-Adminbereich anlegen und die Kurse
+für diese Gruppe freigeben. Danach ihren Schlüssel erzeugen und den Dienst neu
+starten, damit er die aktualisierte Datei einliest.
+
+```sh
+node pi/credentials.mjs ~/.config/lumio-technik/credentials.jsonl person@example.test
+systemctl --user restart lumio-technik
+```
+
+Ein neuer Schlüssel für dieselbe E-Mail ersetzt den vorherigen beim nächsten
+Dienststart. Die SQLite-Datei unter `~/.local/share/lumio-technik/lumio.sqlite`
+mit der SQLite-Backup-Funktion sichern oder den Dienst für eine konsistente
+Dateisicherung anhalten. Zertifikat, Schlüssel und Zugangsdaten liegen unter
+`~/.config/lumio-technik`.
+
+```sh
+systemctl --user status lumio-technik
+journalctl --user -u lumio-technik -n 30
+```
