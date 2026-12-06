@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { DatabaseSync } from 'node:sqlite';
 import worker from './build/index.js';
+import { htmlPractice } from './html-practice.mjs';
+import { installHtmlPractice } from './install-html-practice.mjs';
 
 const { OWNER_EMAIL, LUMIO_CREDENTIALS, LUMIO_DB, LUMIO_CERT, LUMIO_KEY, LUMIO_ORIGIN } = process.env;
 if (![OWNER_EMAIL, LUMIO_CREDENTIALS, LUMIO_DB, LUMIO_CERT, LUMIO_KEY, LUMIO_ORIGIN].every(Boolean)) {
@@ -37,6 +39,8 @@ for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql'))
     throw error;
   }
 }
+
+installHtmlPractice(sqlite, htmlPractice);
 
 function prepare(sql, parameters = []) {
   const statement = sqlite.prepare(sql);

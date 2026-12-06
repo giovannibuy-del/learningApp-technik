@@ -64,3 +64,15 @@ Dateisicherung anhalten. Zertifikat, Schlüssel und Zugangsdaten liegen unter
 systemctl --user status lumio-technik
 journalctl --user -u lumio-technik -n 30
 ```
+
+## HTML-Training BZ03
+
+Die zehn HTML-Lernpfade enthalten je fünf Aufgaben. Die Vorlage
+[«BZ03 · 27.11.2026»](https://app.notion.com/p/42539bc5a3ab8097a709c137d2a1d5bf)
+liefert die 18 Aufgaben H1–H13 und F1–F5. Die übrigen 32 Übungen ergänzen sie
+mit Anwendungsfragen, Richtig/Falsch-Aufgaben und Lückentexten. Der Editor kann
+zwischen Lückentext und Auswahl mit zwei bis fünf Antwortmöglichkeiten wechseln.
+
+Das Update ergänzt die neuen Lernpfade einmalig mit festen IDs. Bestehende
+Kurse, persönliche Fortschritte und Gruppenfreigaben bleiben erhalten. Admins
+können die zusätzlichen HTML-Lernpfade unter «Benutzer & Gruppen» freigeben.

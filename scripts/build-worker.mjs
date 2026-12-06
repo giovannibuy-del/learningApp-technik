@@ -1,11 +1,12 @@
 import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {fileURLToPath} from 'node:url';
 import piCourses from '../pi/courses.mjs';
+import { htmlPractice } from '../pi/html-practice.mjs';
 const pi = process.argv.includes('--pi');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),dir=path.join(root,'dist');
 const app=fs.readFileSync(path.join(dir,'app.js'),'utf8');
 const initial=vm.runInNewContext('('+app.match(/const initial=(.*);\nconst KEY=/)[1]+')');
 const companion=vm.runInNewContext('('+app.match(/const defaultCompanion=(.*);\nfunction normalizeCompanion/)[1]+')');
-const seed={topics:(pi ? piCourses : [initial]).map(course => ({course})),companion};
+const seed={topics:pi ? [...htmlPractice, ...piCourses.map(course => ({course}))] : [{course:initial}],companion};
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webp':'image/webp','.png':'image/png','.gif':'image/gif'};
 const assets={};function walk(folder){for(const entry of fs.readdirSync(folder,{withFileTypes:true})){if(['server','.openai'].includes(entry.name))continue;const p=path.join(folder,entry.name);if(entry.isDirectory()){walk(p);continue}const ext=path.extname(p),type=types[ext];if(!type)continue;const key='/'+path.relative(dir,p).split(path.sep).join('/');if(['.html','.js','.css','.json'].includes(ext)){let text=fs.readFileSync(p,'utf8');if(key==='/app.js')text=text.replace(/const initial=.*;\nconst KEY=/,'const initial={title:"Lernraum",chapters:[]};\nconst KEY=');if(pi && key==='/auth.js')text=text
  .replace('Die Anmeldung erfolgt über ChatGPT.', 'Die Anmeldung erfolgt mit einem lokalen Raspberry-Pi-Zugang.')

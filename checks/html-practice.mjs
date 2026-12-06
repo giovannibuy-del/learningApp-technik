@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import vm from 'node:vm';
+import { createWorker } from '../worker/index.mjs';
+import { htmlPractice } from '../pi/html-practice.mjs';
+import { installHtmlPractice } from '../pi/install-html-practice.mjs';
+
+const questions = htmlPractice.flatMap(topic => topic.course.chapters);
+assert.equal(htmlPractice.length, 10);
+assert(htmlPractice.every(topic => topic.course.chapters.length === 5));
+assert.equal(new Set(questions.map(item => item.question)).size, 50);
+assert.equal(new Set(questions.filter(item => item.source).map(item => item.source)).size, 18);
+const companion = { tips: ['Prüfe den Quelltext.'], interval: 25 };
+const oldTopic = { id: 'old', course: { title: 'Bestehender Kurs', chapters: [questions[0]] } };
+const seed = { topics: [...htmlPractice, oldTopic], companion };
+const sqlite = new DatabaseSync(':memory:');
+sqlite.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
+sqlite.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
+
+function prepare(sql, args = []) {
+  const statement = sqlite.prepare(sql);
+  return {
+    bind: (...values) => prepare(sql, values),
+    first: () => statement.get(...args) ?? null,
+    all: () => ({ results: statement.all(...args) }),
+    run: () => ({ meta: { changes: statement.run(...args).changes } }),
+  };
+}
+const DB = { prepare, batch: statements => statements.map(statement => statement.run()) };
+const env = { DB, OWNER_EMAIL: 'owner@example.test' };
+const worker = createWorker({}, seed);
+const request = (path, account = 'owner', method = 'GET', body) => worker.fetch(new Request('https://lumio.test' + path, {
+  method,
+  headers: {
+    origin: 'https://lumio.test',
+    'content-type': 'application/json',
+    'oai-authenticated-user-id': account,
+    'oai-authenticated-user-email': account + '@example.test',
+  },
+  body: JSON.stringify(body),
+}), env);
+const json = async (...args) => {
+  const response = await request(...args);
+  assert.equal(response.status, 200);
+  return response.json();
+};
+
+const descriptor = JSON.stringify({ token: 'legacy', chunks: 1 });
+sqlite.prepare('INSERT INTO app_state VALUES (1, ?, 1)').run(descriptor);
+sqlite.prepare('INSERT INTO state_chunks VALUES (?, 0, ?)').run('legacy', JSON.stringify({ topics: [oldTopic], companion }));
+const oldProgress = JSON.stringify({
+  done: [0], current: 0, answers: { 0: oldTopic.course.chapters[0].correct },
+  revision: JSON.stringify(oldTopic.course.chapters.map(c => [c.question, c.answers, c.correct])),
+});
+sqlite.prepare('INSERT INTO progress VALUES (?, ?, ?)').run('owner', 'old', oldProgress);
+installHtmlPractice(sqlite, htmlPractice);
+installHtmlPractice(sqlite, htmlPractice);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM state_chunks').get().n, 0);
+const owner = await json('/api/state');
+assert.equal(owner.version, 2);
+assert.equal(owner.topics.length, 11);
+assert.deepEqual(owner.topics.at(-1).done, [0]);
+assert.equal(owner.topics.at(-1).id, 'old');
+await json('/api/state', 'owner', 'PUT', owner);
+const addSixth = structuredClone(await json('/api/state'));
+addSixth.topics[0].course.chapters.push(questions[0]);
+assert.equal((await request('/api/state', 'owner', 'PUT', addSixth)).status, 400);
+
+await json('/api/groups', 'owner', 'POST', { name: 'Klasse' });
+const group = (await json('/api/access')).groups[0].id;
+await json('/api/members', 'owner', 'PUT', {
+  email: 'learner@example.test', name: 'Test', role: 'user', active: true, groupId: group,
+});
+const first = htmlPractice[0].id;
+await json('/api/assignments', 'owner', 'PUT', { groupId: group, topicIds: [first] });
+let learner = await json('/api/state', 'learner');
+assert.equal(learner.topics.length, 1);
+const target = learner.topics[0].course.chapters;
+assert.equal(target[0].answers.length, 4);
+assert.deepEqual(target[3].answers, []);
+assert.equal(target[3].explanation, '');
+
+const quiz = (chapter, answer) => json('/api/quiz', 'learner', 'POST', { topicId: first, chapter, answer });
+assert.equal((await request('/api/quiz','learner','POST',{topicId:first,chapter:3,answer:0})).status,400);
+assert.deepEqual((await quiz(3, '<script>')).topics[0].done, []);
+learner = await quiz(3, '  utf-8  ');
+assert.deepEqual(learner.topics[0].done, [3]);
+assert.equal(learner.topics[0].answers[3], 'utf-8');
+assert.deepEqual(learner.topics[0].course.chapters[3].answers, []);
+assert(learner.topics[0].course.chapters[3].explanation.includes('UTF-8'));
+assert.deepEqual((await quiz(0, 3)).topics[0].done, [3]);
+assert.deepEqual((await quiz(0, 1)).topics[0].done, [3, 0]);
+assert.deepEqual((await json('/api/state', 'learner')).topics[0].done, [3, 0]);
+
+const elements = {};
+const ui = vm.createContext({
+  window: { __LUMIO_SERVER__: learner },
+  document: {
+    documentElement: { dataset: { edition: 'technik' } },
+    querySelector: selector => elements[selector] ??= { classList: {toggle(){}}, dataset: {} },
+    querySelectorAll: () => [],
+  },
+  setTimeout: () => 1, clearTimeout() {},
+});
+const run = source => vm.runInContext(source, ui);
+run(readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8'));
+assert.match(run('state.current=3;course()'), /name="answer" type="text"/);
+assert.match(run('course()'), /Genau richtig/);
+assert.match(run('state.current=0;course()'), /value="3"/);
+assert.match(run('quizFields({format:"fill"},"<script>")'), /&lt;script&gt;/);
+console.log('PASS: 50 HTML-Aufgaben, 18 Notion-Aufgaben, Datenmigration, Fortschritt, Rollen, Auswahl und Lückentext.');

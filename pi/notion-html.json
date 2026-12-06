@@ -1,0 +1,236 @@
+{
+  "H1": {
+    "title": "Linkziel ändern",
+    "question": "<a href=\"hilfe.html\" title=\"Hilfe öffnen\">Hilfe</a>\n\nWelche Änderung führt zu kontakt.html, während der sichtbare Linktext unverändert bleibt?",
+    "answers": [
+      "Den Text Hilfe durch kontakt.html ersetzen.",
+      "href=\"hilfe.html\" durch href=\"kontakt.html\" ersetzen.",
+      "title=\"Hilfe öffnen\" durch title=\"kontakt.html\" ersetzen.",
+      "a durch kontakt ersetzen."
+    ],
+    "correct": 1,
+    "explanation": "href legt das Linkziel fest. Der Text zwischen Start- und End-Tag bleibt unverändert.",
+    "source": "H1"
+  },
+  "H2": {
+    "title": "Überschriften sinnvoll strukturieren",
+    "question": "Eine Seite enthält eine Hauptüberschrift der Ebene 1. Darunter beginnt ein direkt untergeordnetes Kapitel. Welches Element beschreibt dessen Überschrift semantisch passend?",
+    "answers": [
+      "<h5>Installation</h5>",
+      "<strong>Installation</strong>",
+      "<h2>Installation</h2>",
+      "<p>Installation</p>"
+    ],
+    "correct": 2,
+    "explanation": "h2 kennzeichnet eine Überschrift der zweiten Ebene. Die tatsächliche Schriftgrösse kann durch CSS verändert werden.",
+    "source": "H2"
+  },
+  "H3": {
+    "title": "Verschachtelung korrigieren",
+    "question": "Der ganze Absatz soll stark betont werden. Welcher Ausschnitt ist korrekt verschachtelt?",
+    "answers": [
+      "<p><strong>Achtung</strong></p>",
+      "<p><strong>Achtung</p></strong>",
+      "<strong><p>Achtung</strong></p>",
+      "<p><strong>Achtung<strong></p>"
+    ],
+    "correct": 0,
+    "explanation": "Das zuletzt geöffnete Element strong wird zuerst geschlossen; anschliessend folgt p.",
+    "source": "H3"
+  },
+  "H4": {
+    "title": "Nummerierte Liste",
+    "question": "Eine Montageanleitung soll drei nummerierte Schritte als HTML-Liste enthalten. Welche Kombination ist geeignet?",
+    "answers": [
+      "ul mit drei li-Elementen",
+      "ol mit drei p-Elementen",
+      "div mit drei li-Elementen",
+      "ol mit drei li-Elementen"
+    ],
+    "correct": 3,
+    "explanation": "ol kennzeichnet eine geordnete Liste, li die einzelnen Listeneinträge.",
+    "source": "H4"
+  },
+  "H5": {
+    "title": "Sprache des Dokuments",
+    "question": "Welcher Start-Tag legt Deutsch als Hauptsprache des HTML-Dokuments fest?",
+    "answers": [
+      "<html language=\"de\">",
+      "<html lang=\"de\">",
+      "<head lang=\"de\">",
+      "<meta lang=\"de\">"
+    ],
+    "correct": 1,
+    "explanation": "Das Attribut lang am Wurzelelement html legt die Sprache für das Dokument fest, soweit sie nicht in Teilbereichen überschrieben wird.",
+    "source": "H5"
+  },
+  "F1": {
+    "title": "Auswahlliste aufbauen",
+    "question": "Welcher Ausschnitt bildet eine Auswahlliste mit den beiden Standorten St. Gallen und Buchs, in der höchstens ein Standort gleichzeitig ausgewählt werden kann?",
+    "answers": [
+      "<option><select>St. Gallen</select><select>Buchs</select></option>",
+      "<input type=\"checkbox\" name=\"sg\">St. Gallen <input type=\"checkbox\" name=\"buchs\">Buchs",
+      "<select name=\"standort\"><option value=\"sg\">St. Gallen</option><option value=\"buchs\">Buchs</option></select>",
+      "<textarea name=\"standort\">St. Gallen, Buchs</textarea>"
+    ],
+    "correct": 2,
+    "explanation": "select ohne multiple erlaubt eine einzelne Auswahl; option definiert die auswählbaren Einträge.",
+    "source": "F1"
+  },
+  "F2": {
+    "title": "Beschriftung zuordnen",
+    "question": "<label for=\"email\">E-Mail-Adresse</label>\n<input type=\"email\" id=\"kontakt\" name=\"email\">\n\nWelche einzelne Änderung verknüpft die vorhandene Beschriftung korrekt mit dem Eingabefeld?",
+    "answers": [
+      "for=\"email\" durch for=\"kontakt\" ersetzen.",
+      "name=\"email\" durch name=\"kontakt\" ersetzen.",
+      "type=\"email\" durch type=\"text\" ersetzen.",
+      "Den Beschriftungstext durch kontakt ersetzen."
+    ],
+    "correct": 0,
+    "explanation": "Der Wert von for muss der id des zugehörigen Formularelements entsprechen.",
+    "source": "F2"
+  },
+  "F3": {
+    "title": "Übertragenen Wert bestimmen",
+    "question": "<form action=\"speichern.php\" method=\"post\">\n  <input type=\"text\" id=\"person\" name=\"benutzer\" value=\"Marco\">\n  <button type=\"submit\">Senden</button>\n</form>\n\nDas Formular wird ohne Änderungen abgeschickt. Welches Name-Wert-Paar wird für das Textfeld übertragen?",
+    "answers": [
+      "person=Marco",
+      "benutzer=person",
+      "Marco=benutzer",
+      "benutzer=Marco"
+    ],
+    "correct": 3,
+    "explanation": "name liefert den übertragenen Feldnamen, value den aktuellen Wert. id dient hier nicht als Übertragungsname.",
+    "source": "F3"
+  },
+  "F4": {
+    "title": "Formularziel festlegen",
+    "question": "Ein Formular soll seine Daten mit POST an auswerten.php senden. Welcher Start-Tag erfüllt die Anforderung?",
+    "answers": [
+      "<form href=\"auswerten.php\" method=\"post\">",
+      "<form action=\"auswerten.php\" method=\"post\">",
+      "<form action=\"post\" method=\"auswerten.php\">",
+      "<form action=\"auswerten.php\" type=\"post\">"
+    ],
+    "correct": 1,
+    "explanation": "action bestimmt das Ziel der Übermittlung; method bestimmt die HTTP-Methode.",
+    "source": "F4"
+  },
+  "F5": {
+    "title": "Eingabe erforderlich machen",
+    "question": "Welches Feld verlangt bei einer normalen Formularübermittlung mit aktivierter Browservalidierung eine nicht leere Eingabe im E-Mail-Format?",
+    "answers": [
+      "<input type=\"text\" name=\"email\" placeholder=\"E-Mail erforderlich\">",
+      "<input type=\"email\" name=\"email\">",
+      "<input type=\"email\" name=\"email\" required>",
+      "<input type=\"text\" name=\"email\" value=\"required\">"
+    ],
+    "correct": 2,
+    "explanation": "required verlangt einen nicht leeren Wert; type=\"email\" aktiviert die Formatprüfung des Browsers. Eine serverseitige Prüfung bleibt zusätzlich erforderlich.",
+    "source": "F5"
+  },
+  "H6": {
+    "title": "Tabtitel ändern",
+    "question": "In einem Sensordashboard soll die Registerkarte «Raumklima» anzeigen. Die sichtbare Überschrift «Live-Messwerte» soll unverändert bleiben. Welche Zeile gehört dafür in den vorhandenen <head>?",
+    "answers": [
+      "<h1>Raumklima</h1>",
+      "<meta name=\"description\" content=\"Raumklima\">",
+      "<title>Raumklima</title>",
+      "<header>Raumklima</header>"
+    ],
+    "correct": 2,
+    "explanation": "title definiert den Dokumenttitel, den der Browser im Tab anzeigt. Die Überschrift im body wird nicht verändert.",
+    "source": "H6"
+  },
+  "H7": {
+    "title": "Einen relativen Bildpfad bestimmen",
+    "question": "Die Seite liegt unter https://kurs.example/technik/anzeige.html. Das Bild liegt unter https://kurs.example/bilder/raum.svg. Es gibt kein <base>-Element. Welcher relative src-Wert lädt das Bild?",
+    "answers": [
+      "../bilder/raum.svg",
+      "bilder/raum.svg",
+      "../raum.svg",
+      "../technik/bilder/raum.svg"
+    ],
+    "correct": 0,
+    "explanation": "../ geht von /technik/ eine Ebene nach oben. bilder/raum.svg wird von dort aufgelöst.",
+    "source": "H7"
+  },
+  "H8": {
+    "title": "Alternativtext für eine Grafik wählen",
+    "question": "Ein Diagramm ist die einzige Stelle auf der Seite, an der zu sehen ist: Die Temperatur stieg von 18 °C um 08:00 Uhr auf 23 °C um 12:00 Uhr. Welcher alt-Wert gibt diese Information ohne das Bild wieder?",
+    "answers": [
+      "alt=\"\"",
+      "alt=\"kurve.svg\"",
+      "alt=\"Liniendiagramm\"",
+      "alt=\"Die Temperatur stieg von 18 °C um 08:00 Uhr auf 23 °C um 12:00 Uhr.\""
+    ],
+    "correct": 3,
+    "explanation": "Der Alternativtext vermittelt die Aussage der Grafik. Dateiname und Diagrammtyp ersetzen die Messinformation nicht.",
+    "source": "H8"
+  },
+  "H9": {
+    "title": "Spaltenüberschrift kennzeichnen",
+    "question": "Eine Messwerttabelle hat in der obersten Zeile die Überschriften «Uhrzeit» und «CO₂». Welche Zelle kennzeichnet «CO₂» ausdrücklich als Überschrift der darunterliegenden Spalte?",
+    "answers": [
+      "<td scope=\"col\">CO₂</td>",
+      "<th scope=\"col\">CO₂</th>",
+      "<th scope=\"row\">CO₂</th>",
+      "<caption>CO₂</caption>"
+    ],
+    "correct": 1,
+    "explanation": "th kennzeichnet die Kopfzelle; scope=\"col\" ordnet sie ihrer Spalte zu. caption benennt die ganze Tabelle.",
+    "source": "H9"
+  },
+  "H10": {
+    "title": "Ein HTML-Tag als Text anzeigen",
+    "question": "In einem Tutorial soll im Absatz die Zeichenfolge <strong> wörtlich sichtbar sein, einschliesslich der spitzen Klammern. Welche Zeile erreicht das?",
+    "answers": [
+      "<p><strong></strong></p>",
+      "<p>&lt;strong&gt;</p>",
+      "<p><!-- <strong> --></p>",
+      "<p>&lt;strong&gt;</p>"
+    ],
+    "correct": 3,
+    "explanation": "Die Zeichenreferenzen &lt; und &gt; ergeben spitze Klammern als Text. Ein unmaskiertes <strong> wird dagegen als HTML-Tag verarbeitet und nicht als Text angezeigt.",
+    "source": "H10"
+  },
+  "H11": {
+    "title": "Zu einem Abschnitt derselben Seite springen",
+    "question": "Ein Link soll ohne Seitenwechsel zum bestehenden Abschnitt <section id=\"messwerte\"> springen. Welcher href-Wert adressiert dessen ID?",
+    "answers": [
+      "href=\"#messwerte\"",
+      "href=\"messwerte\"",
+      "href=\".messwerte\"",
+      "href=\"#section\""
+    ],
+    "correct": 0,
+    "explanation": "Das Fragment #messwerte verweist auf das Element mit der gleichnamigen id. Ohne Raute wird messwerte als relativer Pfad interpretiert.",
+    "source": "H11"
+  },
+  "H12": {
+    "title": "Eine CSS-Datei im Head einbinden",
+    "question": "Die vorhandene Datei anzeige.css liegt im selben Ordner wie die HTML-Seite und soll aus deren <head> als Stylesheet geladen und angewendet werden. Welche Zeile erfüllt das?",
+    "answers": [
+      "<style>anzeige.css</style>",
+      "<link rel=\"stylesheet\" src=\"anzeige.css\">",
+      "<link rel=\"stylesheet\" href=\"anzeige.css\">",
+      "<link rel=\"preload\" as=\"style\" href=\"anzeige.css\">"
+    ],
+    "correct": 2,
+    "explanation": "Der Linktyp stylesheet bindet die Datei über href ein. preload allein wendet das Stylesheet nicht an.",
+    "source": "H12"
+  },
+  "H13": {
+    "title": "Quelltext und DOM unterscheiden",
+    "question": "Die Datei wird als text/html verarbeitet. In den Entwicklerwerkzeugen erscheint ein <tbody>, obwohl der Quelltext nur den folgenden Ausschnitt enthält. Welche Erklärung stimmt?\n\n<table>\n  <tr><td>23 °C</td></tr>\n</table>",
+    "answers": [
+      "Der Server muss einen weiteren Tag in die Datei geschrieben haben.",
+      "Der HTML-Parser fügt beim Aufbau des DOM ein tbody ein.",
+      "Das Element entsteht erst durch ein CSS-Stylesheet.",
+      "Der Parser deutet den Start-Tag <tr> als <tbody> um."
+    ],
+    "correct": 1,
+    "explanation": "Beim Einlesen der direkt in table stehenden Zeile erstellt der Parser im DOM eine Zeilengruppe (tbody). Die Zeile bleibt ein tr; die Datei selbst ändert sich nicht.",
+    "source": "H13"
+  }
+}
