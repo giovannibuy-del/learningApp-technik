@@ -51,7 +51,7 @@ function quizFields(chapter, answer){
    ? 'Entscheide, ob die Aussage richtig oder falsch ist.' : 'Genau eine Antwort ist richtig.';
  return `<p class="answer-prompt">${instruction}</p>${chapter.answers.map((option,index)=>`<label class="choice">
    <input type="radio" name="answer" value="${index}" ${answer===index?'checked':''} required>${technicalEdition&&/^\s*<(?:[a-z!/]|___)/i.test(option)
-     ? `<code>${esc(option)}</code>` : `<span>${esc(option)}</span>`}</label>`).join('')}`;
+     ? `<code>${highlightHtml(option)}</code>` : `<span>${esc(option)}</span>`}</label>`).join('')}`;
 }
 function focusQuestion(){
  document.querySelector('#active-question')?.focus?.({preventScroll:true});
@@ -96,6 +96,31 @@ function renderLearningFooter(){
    </div>
  </nav>`;
 }
+function highlightHtml(source){
+ const style=(part,type)=>`<span class="code-token-${type}">${esc(part)}</span>`;
+ const tags=/<!--[\s\S]*?-->|<\/?(?:[a-z][\w:-]*|___|!doctype)(?:"[^"]*"|'[^']*'|[^'"<>])*>/gi;
+ let result='',end=0;
+ for(const match of source.matchAll(tags)){
+   const tag=match[0];
+   result+=esc(source.slice(end,match.index));
+   if(tag.startsWith('<!--')) result+=style(tag,'comment');
+   else{
+     const head=tag.match(/^<\/?[^\s/>]+/)[0];
+     const tail=tag.endsWith('/>')?2:1;
+     const attributes=tag.slice(head.length,-tail);
+     let start=0;
+     result+=style(head,'tag');
+     for(const item of attributes.matchAll(/"[^"]*"|'[^']*'|[^\s=]+/g)){
+       result+=esc(attributes.slice(start,item.index));
+       result+=style(item[0],/^["']/.test(item[0])?'value':'attribute');
+       start=item.index+item[0].length;
+     }
+     result+=esc(attributes.slice(start))+style(tag.slice(-tail),'tag');
+   }
+   end=match.index+tag.length;
+ }
+ return result+esc(source.slice(end));
+}
 function questionPrompt(question){
  const blocks=[];
  for(const line of question.trim().split(/\r?\n/)){
@@ -106,7 +131,7 @@ function questionPrompt(question){
    else blocks.push({code,lines:[line]});
  }
  return blocks.map(({code,lines})=>code
-   ? `<pre class="question-code"><code>${esc(lines.join('\n'))}</code></pre>`
+   ? `<figure class="code-panel"><figcaption>HTML</figcaption><pre class="question-code"><code>${highlightHtml(lines.join('\n'))}</code></pre></figure>`
    : `<p>${esc(lines.join(' '))}</p>`).join('');
 }
 function technicalCourse(){

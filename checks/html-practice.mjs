@@ -157,9 +157,16 @@ assert.equal((footer.match(/<option /g)||[]).length,11);
 assert.match(footer,/aria-current="step"/);
 assert(!elements['#content'].innerHTML.includes('topic-selector'));
 assert(elements['#content'].innerHTML.indexOf('class="question-prompt"') < elements['#content'].innerHTML.indexOf('Lernhinweis anzeigen'));
-assert.match(run(String.raw`questionPrompt("<form>\n  <input>\n</form>\n\nWas wird gesendet?")`),/<pre[^>]*><code>&lt;form&gt;/);
-assert.match(run('quizFields({answers:["<p>Text</p>","Nein"]},0)'),/<code>&lt;p&gt;Text&lt;\/p&gt;<\/code>/);
+assert.match(run(String.raw`questionPrompt("<form>\n  <input>\n</form>\n\nWas wird gesendet?")`),/<pre[^>]*><code><span class="code-token-tag">&lt;form<\/span>/);
+assert.match(run('quizFields({answers:["<p>Text</p>","Nein"]},0)'),/<code>.*code-token-tag.*&lt;p.*Text.*&lt;\/p.*<\/code>/);
 run('view="home";render()');
 assert.match(elements['#learning-footer'].innerHTML,/Lernpfad und Fragen/);
 assert.doesNotMatch(elements['#content'].innerHTML,/class="path glass"/);
 console.log('PASS: kompakter Footer mit Pfad- und Fragenwahl, Frage vor Lernhinweis und HTML-Code eingerückt und maskiert.');
+
+const highlighted = run(`highlightHtml('<a href="status.html">Status</a><!-- Hinweis -->')`);
+assert.match(highlighted, /code-token-attribute">href/);
+assert.match(highlighted, /code-token-value">&quot;status.html&quot;/);
+assert.match(highlighted, /code-token-comment">&lt;!-- Hinweis --&gt;/);
+assert.doesNotMatch(run(`highlightHtml('<script>alert(1)</script>')`), /<script>/);
+console.log('PASS: Farben für HTML-Tags, Attribute, Werte und Kommentare, HTML bleibt Text.');

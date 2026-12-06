@@ -25,7 +25,8 @@ if (pi) {
   };
   assets['/index.html'].text = assets['/index.html'].text
     .replace('<html lang="de">', '<html lang="de" data-edition="technik">')
-    .replace('#dfe8d3', '#eaf1f6')
+    .replace('#dfe8d3', '#0b1319')
+    .replace('<span class="brandmark">✳</span>', '<span class="brandmark" aria-hidden="true">&gt;_</span>')
     .replace('Lumio · Dein Lernraum', 'Lumio Technik · Webtechnologie und Elektrotechnik')
     .replace('<script src="companion.js">', '<script src="resistor-milo.js"></script><script src="companion.js">')
     .replace('</head>', '<link rel="stylesheet" href="technik.css"></head>')
