@@ -42,7 +42,7 @@ return `${technicalEdition
   ? `<h2>${esc(state.course.title)}</h2><p>${state.course.kind==='html-practice'?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.'}</p>`
   : '<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span><h2>Wissen wächst.<br>Mit deiner Neugier.</h2><p>Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.</p>'}<button class="primary" onclick="openChapter(${resume()})">${done?'Weiterlernen':technicalEdition?'Kurs starten':'Lernreise starten'} <span>↗</span></button><span class="hero-note">${state.course.chapters.length} ${state.course.kind==='html-practice'?'Fragen':'Kapitel'} · ca. ${state.course.chapters.reduce((a,c)=>a+(Number(c.minutes)||5),0)} Minuten</span></div>${technicalEdition
   ? '<div class="signal-flow" aria-hidden="true"><span>Sensor</span><span>Messwert</span><span>HTML</span></div>'
-  : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section><div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${state.course.kind==='html-practice'?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div><div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}${technicalEdition ? '' : `<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section><div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${state.course.kind==='html-practice'?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function quizFields(chapter, answer){
  if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden HTML-Teil eingeben</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
@@ -50,9 +50,95 @@ function quizFields(chapter, answer){
  const instruction=chapter.answers.length===2&&chapter.answers[0]==='Richtig'&&chapter.answers[1]==='Falsch'
    ? 'Entscheide, ob die Aussage richtig oder falsch ist.' : 'Genau eine Antwort ist richtig.';
  return `<p class="answer-prompt">${instruction}</p>${chapter.answers.map((option,index)=>`<label class="choice">
-   <input type="radio" name="answer" value="${index}" ${answer===index?'checked':''} required><span>${esc(option)}</span></label>`).join('')}`;
+   <input type="radio" name="answer" value="${index}" ${answer===index?'checked':''} required>${technicalEdition&&/^\s*<(?:[a-z!/]|___)/i.test(option)
+     ? `<code>${esc(option)}</code>` : `<span>${esc(option)}</span>`}</label>`).join('')}`;
 }
-function course(){const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=state.done.includes(i);return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${state.course.kind==='html-practice'?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div><div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function focusQuestion(){
+ document.querySelector('#active-question')?.focus?.({preventScroll:true});
+}
+function openFooterQuestion(index){
+ openChapter(index);
+ focusQuestion();
+}
+function openFooterTopic(index){
+ if(!state.topics[index])return;
+ switchTopic(index);
+ navigate('course');
+ focusQuestion();
+}
+function renderLearningFooter(){
+ if(!technicalEdition)return;
+ const footer=document.querySelector('#learning-footer');
+ if(!footer)return;
+ if(document.body){
+   document.body.dataset.learningFooter=String(state.topics.length>0);
+   document.body.dataset.learningView=view;
+ }
+ footer.hidden=!state.topics.length;
+ if(footer.hidden){footer.innerHTML='';return;}
+ const questions=state.course.chapters;
+ footer.innerHTML=`<nav class="learning-footer-inner" aria-label="Lernpfad und Fragen">
+   <div class="footer-path"><label for="footer-path">Lernpfad</label>
+     <select id="footer-path" onchange="openFooterTopic(Number(this.value))">
+       ${state.topics.map((topic,index)=>`<option value="${index}" ${index===state.activeTopic?'selected':''}>${esc(topic.course.title)}</option>`).join('')}
+     </select>
+   </div>
+   <div class="footer-questions">
+     <span class="footer-question-label">Fragen</span>
+     <div class="question-steps">${questions.map((question,index)=>{
+       const done=state.done.includes(index),active=view==='course'&&index===state.current;
+       const label=`Frage ${index+1} · ${question.title}${done?' · gelöst':''}`;
+       return `<button type="button" class="question-step${done?' done':''}" ${active?'aria-current="step"':''}
+         title="${esc(label)}" aria-label="${esc(label)}" onclick="openFooterQuestion(${index})">
+         ${String(index+1).padStart(2,'0')}${done?'<span aria-hidden="true">✓</span>':''}
+       </button>`;
+     }).join('')}</div>
+   </div>
+ </nav>`;
+}
+function questionPrompt(question){
+ const blocks=[];
+ for(const line of question.trim().split(/\r?\n/)){
+   if(!line.trim())continue;
+   const code=/^\s*<(?:[a-z!/]|___)/i.test(line);
+   const previous=blocks.at(-1);
+   if(previous?.code===code)previous.lines.push(line);
+   else blocks.push({code,lines:[line]});
+ }
+ return blocks.map(({code,lines})=>code
+   ? `<pre class="question-code"><code>${esc(lines.join('\n'))}</code></pre>`
+   : `<p>${esc(lines.join(' '))}</p>`).join('');
+}
+function technicalCourse(){
+ const index=state.current,questions=state.course.chapters,chapter=questions[index];
+ const checked=Object.hasOwn(state.answers,index),right=state.done.includes(index);
+ return `<div class="question-workspace">
+   <header class="question-heading">
+     <div><span class="eyebrow">${esc(state.course.title)}</span>
+       <h1 id="active-question" tabindex="-1">${esc(chapter.title)}</h1>
+       <p>Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst</p>
+     </div>
+     <div id="quiz-companion"></div>
+   </header>
+   <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
+     <div class="question-prompt">${questionPrompt(chapter.question)}</div>
+     <form id="quiz-form">
+       ${quizFields(chapter,state.answers[index])}
+       ${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong>${right?`<br>${esc(chapter.explanation)}`:''}</div>`:''}
+       <div class="lesson-actions">
+         <button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'}</button>
+         ${right&&index<questions.length-1?`<button class="secondary" type="button" onclick="openFooterQuestion(${index+1})">Nächste Frage →</button>`:''}
+       </div>
+     </form>
+   </section>
+   <details class="question-hint glass">
+     <summary>Lernhinweis anzeigen</summary>
+     ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Illustration zu ${esc(chapter.title)}">`:''}
+     <div class="lesson-body">${esc(chapter.content)}</div>
+   </details>
+ </div>`;
+}
+function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=state.done.includes(i);return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${state.course.kind==='html-practice'?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div><div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
 function review(){const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
@@ -114,7 +200,8 @@ function admin(){const c=state.course.chapters[editorIndex];return `${heading('I
 function selectEditor(i){editorIndex=i;render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;save();render()}function removeImage(){if(serverMode&&sessionUser.role!=='admin')return;delete state.course.chapters[editorIndex].image;save();render();toast('Bild entfernt')}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
-if(view==='access'&&typeof renderAccess==='function'){renderAccess();return}
+renderLearningFooter();
+if(view==='access'&&typeof renderAccess==='function'){renderAccess();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(!state.topics.length){
  const canEdit=!serverMode||sessionUser.role==='admin';
  const create=view==='admin'&&canEdit;
@@ -126,8 +213,9 @@ if(!state.topics.length){
  document.querySelector('.nav small').textContent='0';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
  if(create)bindNewTopicForm();
+ if(typeof syncMiloTask==='function')syncMiloTask();
  return;
-}document.querySelector('#content').innerHTML=topicSelector()+({home,course,review,admin}[view]||home)();document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
+}document.querySelector('#content').innerHTML=(!technicalEdition||view==='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
 const a=item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
 if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');if(serverMode){await submitServerQuiz(a);return;}state.answers[state.current]=a;state.done=state.done.filter(i=>i!==state.current);
 if(item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct)state.done.push(state.current);save();const y=window.scrollY;render();window.scrollTo(0,y)};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form){

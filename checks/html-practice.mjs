@@ -148,3 +148,18 @@ assert.match(elements['#content'].innerHTML,/id="new-topic"/);
 assert.match(elements['#content'].innerHTML,/Keine Oberbegriffe vorhanden/);
 assert.equal(typeof elements['#new-topic'].onsubmit,'function');
 console.log('PASS: Löschen mit Bestätigung, Adminrechte, Versionskonflikte, Aufräumen und leeren Lernraum wieder befüllen.');
+
+ui.stateForLayout = owner;
+run('state=normalizeState(stateForLayout);view="course";render()');
+const footer = elements['#learning-footer'].innerHTML;
+assert.equal((footer.match(/class="question-step(?: |")/g)||[]).length,5);
+assert.equal((footer.match(/<option /g)||[]).length,11);
+assert.match(footer,/aria-current="step"/);
+assert(!elements['#content'].innerHTML.includes('topic-selector'));
+assert(elements['#content'].innerHTML.indexOf('class="question-prompt"') < elements['#content'].innerHTML.indexOf('Lernhinweis anzeigen'));
+assert.match(run(String.raw`questionPrompt("<form>\n  <input>\n</form>\n\nWas wird gesendet?")`),/<pre[^>]*><code>&lt;form&gt;/);
+assert.match(run('quizFields({answers:["<p>Text</p>","Nein"]},0)'),/<code>&lt;p&gt;Text&lt;\/p&gt;<\/code>/);
+run('view="home";render()');
+assert.match(elements['#learning-footer'].innerHTML,/Lernpfad und Fragen/);
+assert.doesNotMatch(elements['#content'].innerHTML,/class="path glass"/);
+console.log('PASS: kompakter Footer mit Pfad- und Fragenwahl, Frage vor Lernhinweis und HTML-Code eingerückt und maskiert.');

@@ -32,7 +32,8 @@ if (pi) {
     .replace('DEIN LERNRAUM', 'LUMIO TECHNIK')
     .replace('Mein Lernraum <span>', 'Lumio Technik <span>')
     .replace(/<div class="tip">.*?<\/div>/, '')
-    .replace('<footer><span>Mit Neugier wird aus Wissen Verstehen.</span><span>lumio · Lernen in deinem Tempo</span></footer>', '');
+    .replace('<footer><span>Mit Neugier wird aus Wissen Verstehen.</span><span>lumio · Lernen in deinem Tempo</span></footer>', '')
+    .replace('</main></div>', '</main></div><footer id="learning-footer" hidden></footer>');
   delete assets['/assets/indian-summer.webp'];
   delete assets['/assets/kater.webp'];
   for (const key of Object.keys(assets)) {
