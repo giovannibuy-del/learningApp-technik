@@ -159,3 +159,67 @@ dialog::backdrop { background: #102b4166; }
   .signal-flow span + span { margin-top: 0; }
   .signal-flow span + span::before { display: none; }
 }
+
+/* The component and its instrument are vector artwork. */
+.resistor-milo {
+  font-family: var(--mono);
+  vertical-align: middle;
+}
+
+.cat-button .resistor-milo {
+  position: absolute;
+  right: 0;
+  bottom: 22px;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 3px 5px #102b412e);
+}
+
+.cat-button:has(.resistor-milo) { height: 168px; }
+.cat-button:has(.resistor-milo) .cat-name {
+  right: 50%;
+  transform: translateX(50%);
+  white-space: nowrap;
+}
+.cat-button:has(.resistor-milo) .cat-shadow { display: none; }
+.resistor-action {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.resistor-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: resistor-arrive .75s ease-out both;
+}
+
+.resistor-prop { animation: resistor-work .45s .16s ease-out both; }
+.resistor-activity-light { animation: resistor-pulse .35s .4s ease-in-out 3 alternate; }
+.companion-editor .resistor-milo { flex: 0 0 80px; width: 80px; height: auto; }
+
+@keyframes resistor-arrive {
+  0% { transform: translateY(-8px) rotate(-9deg); }
+  65% { transform: translateY(2px) rotate(3deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
+
+@keyframes resistor-work {
+  from { opacity: .2; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes resistor-pulse {
+  from { opacity: .4; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 760px) {
+  .cat-button:has(.resistor-milo) { height: 122px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resistor-body, .resistor-prop, .resistor-activity-light { animation: none; }
+}

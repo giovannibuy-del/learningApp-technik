@@ -14,6 +14,10 @@ const assets={};function walk(folder){for(const entry of fs.readdirSync(folder,{
  .replace('Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.', 'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.');
 assets[key]={type,text}}else assets[key]={type,base64:fs.readFileSync(p).toString('base64')}}}walk(dir);
 if (pi) {
+  assets['/resistor-milo.js'] = {
+    type: types['.js'],
+    text: fs.readFileSync(path.join(root, 'pi/resistor-milo.js'), 'utf8'),
+  };
   assets['/technik.css'] = {
     type: types['.css'],
     text: fs.readFileSync(path.join(root, 'pi/technik.css'), 'utf8'),
@@ -22,12 +26,17 @@ if (pi) {
     .replace('<html lang="de">', '<html lang="de" data-edition="technik">')
     .replace('#dfe8d3', '#eaf1f6')
     .replace('Lumio · Dein Lernraum', 'Lumio Technik · Webtechnologie und Elektrotechnik')
+    .replace('<script src="companion.js">', '<script src="resistor-milo.js"></script><script src="companion.js">')
     .replace('</head>', '<link rel="stylesheet" href="technik.css"></head>')
     .replace('DEIN LERNRAUM', 'LUMIO TECHNIK')
     .replace('Mein Lernraum <span>', 'Lumio Technik <span>')
     .replace(/<div class="tip">.*?<\/div>/, '')
     .replace('<footer><span>Mit Neugier wird aus Wissen Verstehen.</span><span>lumio · Lernen in deinem Tempo</span></footer>', '');
   delete assets['/assets/indian-summer.webp'];
+  delete assets['/assets/kater.webp'];
+  for (const key of Object.keys(assets)) {
+    if (key.startsWith('/assets/milo/')) delete assets[key];
+  }
 }
 const output=pi ? path.join(root,'pi/build') : path.join(dir,'server');
 fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nexport default createWorker(ASSETS,SEED);\n');
