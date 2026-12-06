@@ -123,3 +123,19 @@ Die signierte Admin-Adresse wird auf das bestehende lokale Eigentümerkonto
 abgebildet. Andere Lernende brauchen einen Benutzer-Eintrag mit derselben
 E-Mail-Adresse in Lumio sowie die gewünschte Gruppenfreigabe. Ein zusätzlicher
 lokaler Zugangsschlüssel ist für den Cloudflare-Zugang nicht erforderlich.
+
+## Kurszugang ohne E-Mail
+
+Der optionale Kurs-Host stellt eine eigene Lumio-Anmeldeseite bereit. Setze
+`LUMIO_STUDENT_ORIGIN` auf seine öffentliche HTTPS-Adresse und
+`LUMIO_STUDENT_PORT` auf den Loopback-Port (Standard 8081). Auf Cloudflare
+zeigt nur die Route des Kurs-Hosts auf diesen Port. Der bestehende Admin-Host
+nutzt weiterhin seine eigene Cloudflare-Access-Regel und seinen eigenen Port.
+
+Nach dem Neustart kann `pi/provision-students.mjs` eine neue Gruppe anlegen
+und allen Mitgliedern die vorhandenen HTML-Lernpfade zuordnen. Das Skript
+liest die Namen zeilenweise von stdin und gibt die persönlichen Codes einmal
+aus. Die Ausgabe als private Datei ablegen und jeden Code einzeln ausgeben.
+Lumio speichert Hashes der Codes. Interne Adressen unter `student.lumio.invalid`
+dienen nur als Datenbankschlüssel. Ein Nutzer lässt sich unter «Benutzer &
+Gruppen» deaktivieren. Die Sperre gilt für neue und bestehende Sitzungen.

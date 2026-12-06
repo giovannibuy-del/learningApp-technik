@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { createServer as createLoopbackServer } from 'node:http';
+import { createStudentLogin } from './student-login.mjs';
 import { accessAccount, createAccessVerifier, validEmail } from './cloudflare-access.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from './build/index.js';
@@ -31,6 +32,13 @@ if (accessEnabled) {
 }
 const accessOwner = LUMIO_ACCESS_OWNER_EMAIL?.toLowerCase();
 const localOwner = OWNER_EMAIL.toLowerCase();
+const studentBase = process.env.LUMIO_STUDENT_ORIGIN;
+const studentOrigin = studentBase ? new URL(studentBase) : null;
+const studentPort = Number(process.env.LUMIO_STUDENT_PORT || 8081);
+if (studentOrigin && (studentOrigin.origin!==studentBase || studentOrigin.protocol!=='https:'
+  || studentOrigin.port || !Number.isInteger(studentPort) || studentPort<1024 || studentPort>65535)) {
+  throw new Error('Lumio-Kursadresse oder lokaler Port ist ungültig.');
+}
 process.umask(0o077);
 
 const credentials = new Map();
@@ -60,6 +68,7 @@ for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql'))
 }
 
 installHtmlPractice(sqlite, htmlPractice);
+const studentLogin = studentOrigin ? createStudentLogin(sqlite, studentOrigin) : null;
 
 function prepare(sql, parameters = []) {
   const statement = sqlite.prepare(sql);
@@ -99,7 +108,7 @@ function authenticatedEmail(authorization) {
 
 const maxBody = 8_000_000;
 let queue = Promise.resolve();
-function handler(requestOrigin, access) {
+function handler(requestOrigin, mode) {
  return async (incoming, outgoing) => {
   try {
     const target = incoming.url;
@@ -107,15 +116,18 @@ function handler(requestOrigin, access) {
       outgoing.writeHead(400).end();
       return;
     }
-    const email = access
+    const url = new URL(target, requestOrigin);
+    if (mode==='student' && await studentLogin.login(incoming,outgoing,url)) return;
+    const email = mode==='student' ? studentLogin.authenticate(incoming,outgoing,url) : mode==='cloudflare'
       ? accessAccount(await verifyAccess(incoming.headers['cf-access-jwt-assertion']), accessOwner, localOwner)
       : authenticatedEmail(incoming.headers.authorization);
+    if (!email && mode==='student') return;
     if (!email) {
       outgoing.writeHead(401, {
-        ...(access ? {} : {'WWW-Authenticate': 'Basic realm="Lumio Technik", charset="UTF-8"'}),
+        ...(mode==='cloudflare' ? {} : {'WWW-Authenticate': 'Basic realm="Lumio Technik", charset="UTF-8"'}),
         'Cache-Control': 'no-store',
         'Content-Type': 'text/plain; charset=utf-8'
-      }).end(access ? 'Eine gültige Cloudflare-Access-Anmeldung ist erforderlich.' : 'Bitte mit deinem lokalen Lumio-Zugang anmelden.');
+      }).end(mode==='cloudflare' ? 'Eine gültige Cloudflare-Access-Anmeldung ist erforderlich.' : 'Bitte mit deinem lokalen Lumio-Zugang anmelden.');
       return;
     }
 
@@ -141,8 +153,8 @@ function handler(requestOrigin, access) {
       }
       body = Buffer.concat(chunks);
     }
-    const request = new Request(new URL(target, requestOrigin), { method, headers, body });
-    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: access ? 'cloudflare' : 'local' }));
+    const request = new Request(url, { method, headers, body });
+    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: mode }));
     queue = responseTask.catch(() => {});
     const response = await responseTask;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
@@ -156,14 +168,21 @@ function handler(requestOrigin, access) {
 }
 const server = createServer({
   cert: readFileSync(LUMIO_CERT), key: readFileSync(LUMIO_KEY), requestTimeout: 30_000,
-}, handler(origin, false));
+}, handler(origin, 'local'));
 server.listen(Number(origin.port || 443), process.env.LUMIO_BIND || '127.0.0.1', () => {
   console.log('Lumio Technik ist erreichbar unter ' + origin.origin);
 });
 
 if (accessEnabled) {
-  createLoopbackServer({requestTimeout: 30_000}, handler(accessOrigin, true))
+  createLoopbackServer({requestTimeout: 30_000}, handler(accessOrigin, 'cloudflare'))
     .listen(accessPort, '127.0.0.1', () => {
       console.log('Cloudflare-Tunnel-Origin lauscht auf 127.0.0.1:' + accessPort);
+    });
+}
+
+if (studentOrigin) {
+  createLoopbackServer({requestTimeout: 30_000}, handler(studentOrigin, 'student'))
+    .listen(studentPort, '127.0.0.1', () => {
+      console.log('Lumio-Kurszugang lauscht auf 127.0.0.1:' + studentPort);
     });
 }

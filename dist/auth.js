@@ -7,7 +7,13 @@ const adminNav=document.querySelector('[data-view="admin"]');
 if(role!=='admin')adminNav.hidden=true;
 if(role==='admin'){const btn=document.createElement('button');btn.className='nav';btn.dataset.view='access';btn.innerHTML='<span>♙</span> Benutzer & Gruppen';btn.onclick=()=>navigate('access');adminNav.before(btn)}
 const loginMode=window.__LUMIO_SERVER__?.loginMode;
-if(loginMode!=='local'){
+if(loginMode==='student'){
+  const logout=document.createElement('form');
+  logout.method='post';
+  logout.action='/abmelden';
+  logout.innerHTML='<button class="text-button" type="submit">Abmelden ↗</button>';
+  document.querySelector('.header-actions').prepend(logout);
+}else if(loginMode!=='local'){
   const signout=document.createElement('a');
   signout.href=loginMode==='cloudflare'?'/cdn-cgi/access/logout':'/signout-with-chatgpt?return_to=%2F';
   signout.target='_top';
@@ -15,7 +21,7 @@ if(loginMode!=='local'){
   signout.textContent='Abmelden ↗';
   document.querySelector('.header-actions').prepend(signout);
 }
-document.querySelector('#info p:last-of-type').textContent=(loginMode==='cloudflare'?'Die Anmeldung erfolgt mit einem Cloudflare-Einmalcode per E-Mail.':loginMode==='local'?'Die Anmeldung erfolgt mit einem lokalen Raspberry-Pi-Zugang.':'Die Anmeldung erfolgt über ChatGPT.')
+document.querySelector('#info p:last-of-type').textContent=(loginMode==='student'?'Du bist mit deinem persönlichen Lumio-Code angemeldet.':loginMode==='cloudflare'?'Die Anmeldung erfolgt mit einem Cloudflare-Einmalcode per E-Mail.':loginMode==='local'?'Die Anmeldung erfolgt mit einem lokalen Raspberry-Pi-Zugang.':'Die Anmeldung erfolgt über ChatGPT.')
   +' Benutzer sehen nur Lernbereiche, die ihrer Gruppe zugeordnet sind. Lernfortschritt und Inhalte werden auf dem Server gespeichert. Admins verwalten Inhalte, Benutzer und Freigaben.';
 }
 let serverVersion=window.__LUMIO_SERVER__?.version,saveQueue=Promise.resolve();
