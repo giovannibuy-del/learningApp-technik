@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import vm from 'node:vm';
 import { createWorker } from '../worker/index.mjs';
+import { createGameRules } from '../pi/game-rules.mjs';
 import { htmlPractice } from '../pi/html-practice.mjs';
 import { installHtmlPractice } from '../pi/install-html-practice.mjs';
 
@@ -29,7 +30,8 @@ function prepare(sql, args = []) {
 }
 const DB = { prepare, batch: statements => statements.map(statement => statement.run()) };
 const env = { DB, OWNER_EMAIL: 'owner@example.test' };
-const worker = createWorker({}, seed);
+const gameRules = createGameRules();
+const worker = createWorker({}, seed, gameRules.validateConfig);
 const request = (path, account = 'owner', method = 'GET', body) => worker.fetch(new Request('https://lumio.test' + path, {
   method,
   headers: {
@@ -170,3 +172,14 @@ assert.match(highlighted, /code-token-value">&quot;status.html&quot;/);
 assert.match(highlighted, /code-token-comment">&lt;!-- Hinweis --&gt;/);
 assert.doesNotMatch(run(`highlightHtml('<script>alert(1)</script>')`), /<script>/);
 console.log('PASS: Farben für HTML-Tags, Attribute, Werte und Kommentare, HTML bleibt Text.');
+
+const configured = await json('/api/state');
+configured.topics[0].course.game = {kind:'stack',seconds:120,levels:[gameRules.presets.stack[0]]};
+const saved = await json('/api/state','owner','PUT',configured);
+assert.equal(saved.topics[0].course.game.kind,'stack');
+assert.equal(saved.topics[0].course.game.levels.length,1);
+saved.topics[0].course.game.seconds = 301;
+assert.equal((await request('/api/state','owner','PUT',saved)).status,400);
+saved.topics[0].course.game = null;
+assert.equal((await json('/api/state','owner','PUT',saved)).topics[0].course.game,null);
+console.log('PASS: Eigene Spiellevels speichern, Spielzeit validieren und Bonusspiel deaktivieren.');

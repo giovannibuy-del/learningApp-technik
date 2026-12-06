@@ -1,6 +1,7 @@
 import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {fileURLToPath} from 'node:url';
 import piCourses from '../pi/courses.mjs';
 import { htmlPractice } from '../pi/html-practice.mjs';
+import { createGameRules } from '../pi/game-rules.mjs';
 const pi = process.argv.includes('--pi');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),dir=path.join(root,'dist');
 const app=fs.readFileSync(path.join(dir,'app.js'),'utf8');
@@ -14,7 +15,12 @@ const assets={};function walk(folder){for(const entry of fs.readdirSync(folder,{
  .replace('E-Mail des ChatGPT-Kontos', 'E-Mail für den lokalen Zugang')
  .replace('Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.', 'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.');
 assets[key]={type,text}}else assets[key]={type,base64:fs.readFileSync(p).toString('base64')}}}walk(dir);
+const rulesFactory = createGameRules.toString();
 if (pi) {
+  assets['/learning-games.js'] = {
+    type: types['.js'],
+    text: 'const gameRules = (' + rulesFactory + ')();\n' + fs.readFileSync(path.join(root, 'pi/learning-games.js'), 'utf8'),
+  };
   assets['/resistor-milo.js'] = {
     type: types['.js'],
     text: fs.readFileSync(path.join(root, 'pi/resistor-milo.js'), 'utf8'),
@@ -28,6 +34,7 @@ if (pi) {
     .replace('#dfe8d3', '#0b1319')
     .replace('<span class="brandmark">✳</span>', '<span class="brandmark" aria-hidden="true">&gt;_</span>')
     .replace('Lumio · Dein Lernraum', 'Lumio Technik · Webtechnologie und Elektrotechnik')
+    .replace('<script src="app.js">', '<script src="learning-games.js"></script><script src="app.js">')
     .replace('<script src="companion.js">', '<script src="resistor-milo.js"></script><script src="companion.js">')
     .replace('</head>', '<link rel="stylesheet" href="technik.css"></head>')
     .replace('DEIN LERNRAUM', 'LUMIO TECHNIK')
@@ -42,7 +49,7 @@ if (pi) {
   }
 }
 const output=pi ? path.join(root,'pi/build') : path.join(dir,'server');
-fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nexport default createWorker(ASSETS,SEED);\n');
+fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nconst validateGame = ('+rulesFactory+')().validateConfig;\nexport default createWorker(ASSETS,SEED,validateGame);\n');
 if(!pi) {
 fs.writeFileSync(path.join(root,'worker/test-seed.json'),JSON.stringify(seed));
 

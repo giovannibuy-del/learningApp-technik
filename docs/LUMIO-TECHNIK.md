@@ -76,3 +76,18 @@ zwischen Lückentext und Auswahl mit zwei bis fünf Antwortmöglichkeiten wechse
 Das Update ergänzt die neuen Lernpfade einmalig mit festen IDs. Bestehende
 Kurse, persönliche Fortschritte und Gruppenfreigaben bleiben erhalten. Admins
 können die zusätzlichen HTML-Lernpfade unter «Benutzer & Gruppen» freigeben.
+
+## Bonusspiele nach dem Lernpfad
+
+Wenn die letzte offene Frage richtig beantwortet ist, startet das gewählte
+Bonusspiel im Fragenbereich. Die Quizwertung ist bereits gespeichert.
+Ein Spiel lässt sich überspringen, wiederholen oder über den festen Footer
+verlassen. Die Spielzeit ist auf höchstens 300 Sekunden begrenzt.
+
+Unter «Inhalte verwalten» kann pro Lernpfad ein Spiel oder «Kein Spiel»
+gespeichert werden. Ohne eigene Einstellung startet «Schaltung schliessen».
+Für «Schaltung schliessen», «Tag-Stack», «Widerstands-Code» und «DOM-Debugger»
+gibt es Standardlevels. Über «Beispiel einsetzen» lassen sich die Leveldaten
+als Vorlage öffnen, ändern und um zusätzliche Einträge ergänzen. Pro
+Konfiguration sind bis zu zwölf Levels möglich. Ohne eigene Leveldaten
+verwendet die App die Standardlevels des gewählten Spiels.

@@ -35,7 +35,25 @@ async function deleteServerTopic(id){
    document.body.dataset.saving='false';
  }
 }
-async function submitServerQuiz(answer){if(document.body.dataset.saving==='true')return;document.body.dataset.saving='true';const topic=state.topics[state.activeTopic],chapter=state.current;try{await saveQueue;const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,answer});const y=window.scrollY;applyServerData(result);render();window.scrollTo(0,y)}catch(error){toast(error.message)}finally{document.body.dataset.saving='false'}}
+async function submitServerQuiz(answer){
+ if(document.body.dataset.saving==='true')return;
+ document.body.dataset.saving='true';
+ const topic=state.topics[state.activeTopic],chapter=state.current;
+ const games=typeof learningGames==='undefined'?null:learningGames;
+ const complete=games?.complete(topic);
+ try{
+   await saveQueue;
+   const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,answer});
+   const y=window.scrollY;
+   applyServerData(result);
+   const current=state.topics[state.activeTopic];
+   const launched=current?.id===topic.id&&games?.autoStart(complete,current);
+   render();
+   window.scrollTo(0,launched?0:y);
+   if(launched)focusQuestion();
+ }catch(error){toast(error.message)}
+ finally{document.body.dataset.saving='false'}
+}
 async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.','Benutzer melden sich mit dem hier hinterlegten ChatGPT-Konto an.');document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');root.innerHTML+=`<div class="access-grid"><section class="admin-card glass"><h3>Gruppe anlegen</h3><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form><h3 style="margin-top:28px">Lernbereiche freigeben</h3><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section><section class="admin-card glass"><h3>Benutzer anlegen oder bearbeiten</h3><form id="member-form"><label for="member-name">Name</label><input id="member-name" name="name" required maxlength="100"><label for="member-email">E-Mail des ChatGPT-Kontos</label><input id="member-email" name="email" type="email" required><label for="member-role">Rolle</label><select id="member-role" name="role"><option value="user">Benutzer</option><option value="admin">Admin · vollständiger Zugriff</option></select><label for="member-group">Gruppe</label><select id="member-group" name="groupId"><option value="">Keine Gruppe</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><label class="choice"><input type="checkbox" name="active" checked> Zugang aktiv</label><button class="primary">Benutzer speichern</button><p>Ohne Gruppe oder Freigaben sehen Benutzer keine Lerninhalte. Das Eigentümerkonto ist geschützt.</p></form></section><section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button>`}</td></tr>`).join('')}</tbody></table></div><p>Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.</p></section></div>`;
 const group=document.querySelector('#access-group');group.onchange=()=>{document.querySelector('#assignment-topics').innerHTML=access.topics.map(t=>`<label class="choice"><input type="checkbox" name="topicIds" value="${esc(t.id)}" ${access.assignments.some(a=>a.group_id===group.value&&a.topic_id===t.id)?'checked':''}>${esc(t.title)}</label>`).join('')};
 const bind=(id,path,method,make)=>{document.querySelector(id).onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;try{await api(path,method,make(new FormData(form)));toast('Gespeichert.');renderAccess()}catch(error){toast(error.message);button.disabled=false}}};
