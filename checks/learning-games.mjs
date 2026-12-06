@@ -82,3 +82,28 @@ assert.match(run('learningGames.editor({})'), /Kein Spiel/);
 assert.match(run('learningGames.editor({})'), /Eigene Levels als JSON/);
 assert.equal(run('state.topics[0].done.length'),2);
 console.log('PASS: Vier Spieltypen, Sieg, Wiederholung, Zeitlimit, Überspringen und Freischaltung nach dem Lernpfad.');
+
+const values = {kind:'resistor',seconds:'42',levels:JSON.stringify([{title:'Eigener Test',bands:['braun','schwarz','rot','gold']}])};
+const draftFields = {kind:{value:values.kind}, levels:{value:values.levels}};
+const draftForm = {elements:{namedItem:key=>draftFields[key]},reportValidity:()=>true};
+const previewButton = {focus(){focused='preview';}};
+Object.assign(elements, {
+  '#topic-game-form':draftForm, '#topic-game-preview':previewButton, '#topic-game-settings':{},
+  '#topic-game-template':{}, '#topic-game-help':{},
+});
+host.scrollIntoView=()=>{};
+context.FormData=class {get(key){return values[key];}};
+run('view="admin";state.topics[0].done=[];learningGames.mountEditor()');
+const before=run('JSON.stringify(state.topics[0])');
+previewButton.onclick();
+assert.match(host.innerHTML,/Testlauf/);
+assert.match(host.innerHTML,/Eigener Test/);
+assert.match(host.innerHTML,/0:42/);
+assert.match(host.innerHTML,/Widerstand \(Ω\)/);
+click('replay');
+assert.match(host.innerHTML,/Eigener Test/);
+click('exit');
+assert.equal(host.innerHTML,'');
+assert.equal(focused,'preview');
+assert.equal(run('JSON.stringify(state.topics[0])'),before);
+console.log('PASS: Admin-Test mit ungespeichertem Level und Zeitlimit, Wiederholen und Rückkehr ohne Datenspeicherung.');

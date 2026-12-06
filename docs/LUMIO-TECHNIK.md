@@ -91,3 +91,7 @@ gibt es Standardlevels. Über «Beispiel einsetzen» lassen sich die Leveldaten
 als Vorlage öffnen, ändern und um zusätzliche Einträge ergänzen. Pro
 Konfiguration sind bis zu zwölf Levels möglich. Ohne eigene Leveldaten
 verwendet die App die Standardlevels des gewählten Spiels.
+
+Mit «Spiel testen» startet ein Testlauf mit den aktuellen Eingaben aus dem
+Editor. Er ist auch vor dem Speichern oder Abschliessen des Lernpfads möglich
+und beeinflusst keine persönlichen Lernfortschritte.

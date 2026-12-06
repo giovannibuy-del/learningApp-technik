@@ -35,11 +35,10 @@ const learningGames = (() => {
     session.message = '';
   }
 
-  function begin(topic = activeTopic()) {
-    const config = gameRules.resolve(topic.course);
+  function begin(topic = activeTopic(), config = gameRules.resolve(topic.course), preview = false) {
     if (!config) return false;
     clear();
-    session = { id: topic.id, index: state.activeTopic, config, level: 0, deadline: performance.now() + config.seconds * 1000 };
+    session = { id: topic.id, index: state.activeTopic, config, preview, level: 0, deadline: performance.now() + config.seconds * 1000 };
     resetLevel();
     return true;
   }
@@ -115,15 +114,15 @@ const learningGames = (() => {
   const scenes = { circuit, stack, resistor, dom };
   function card() {
     if (!session || !sameTopic(activeTopic())) return '';
-    const { config, result } = session;
+    const { config, result, preview } = session;
     const level = config.levels[session.level];
     return `<section class="quiz glass question-card game-card" id="learning-game" aria-labelledby="active-question">
-      <div class="game-heading"><span class="eyebrow">Lernpfad abgeschlossen</span>
+      <div class="game-heading"><span class="eyebrow">${preview ? 'Testlauf · Einstellungen aus dem Editor' : 'Lernpfad abgeschlossen'}</span>
       ${result ? '' : `<div class="game-controls"><span id="game-timer" class="game-timer" role="timer" aria-label="Verbleibende Zeit">${timeLabel(secondsLeft())}</span>
-        <button type="button" class="text-button" data-game-action="exit">Spiel überspringen</button></div>`}</div>
+        <button type="button" class="text-button" data-game-action="exit">${preview ? 'Test beenden' : 'Spiel überspringen'}</button></div>`}</div>
       <h2 id="active-question" tabindex="-1">${gameRules.types[config.kind]}</h2>
       ${result ? `<p class="game-result" role="status">${result === 'won' ? (config.kind==='circuit'?'Milo meldet: Alle LEDs leuchten.':'Alle Levels gelöst.') : 'Die Spielzeit ist abgelaufen.'}</p>
-        <div class="lesson-actions">${button('Nochmals spielen', 'replay')}${button('Zurück zu den Fragen', 'exit')}</div>`
+        <div class="lesson-actions">${button('Nochmals spielen', 'replay')}${button(preview?'Test beenden':'Zurück zu den Fragen', 'exit')}</div>`
         : `<p class="game-level">Level ${session.level + 1} von ${config.levels.length} · ${esc(level.title)}</p>
           ${scenes[config.kind](level)}<p class="game-message" role="status">${esc(session.message)}</p>`}
     </section>`;
@@ -155,13 +154,19 @@ const learningGames = (() => {
     if (!target || !session || timeExpired()) return;
     const {gameAction:action} = target.dataset;
     if (action === 'exit') {
+      const preview = session.preview;
       clear();
-      render();
-      focusQuestion();
+      if (preview) {
+        repaint();
+        document.querySelector('#topic-game-preview')?.focus();
+      } else {
+        render();
+        focusQuestion();
+      }
       return;
     }
     if (action === 'replay') {
-      begin();
+      begin(activeTopic(), session.config, session.preview);
       repaint();
       return;
     }
@@ -213,9 +218,10 @@ const learningGames = (() => {
   }
 
   function mount() {
+    if (!session) return;
     const cardNode = document.querySelector('#learning-game');
     if (!cardNode) {
-      if (session && (view !== 'course' || !sameTopic(activeTopic()))) clear();
+      if (view !== 'course' || !sameTopic(activeTopic())) clear();
       return;
     }
     cardNode.onclick = onClick;
@@ -261,9 +267,30 @@ const learningGames = (() => {
             aria-describedby="topic-game-help" placeholder="Leer lassen für Standardlevels">${custom ? esc(JSON.stringify(custom, null, 2)) : ''}</textarea>
           <button type="button" class="secondary" id="topic-game-template">Beispiel einsetzen</button>
         </fieldset>
-        <button type="submit" class="primary">Bonusspiel speichern</button>
+        <div class="game-editor-actions">
+          <button type="submit" class="primary">Bonusspiel speichern</button>
+          <button type="button" class="secondary" id="topic-game-preview" ${kind ? '' : 'disabled'}>Spiel testen</button>
+        </div>
+        <p>Der Testlauf verwendet die aktuellen Eingaben, auch vor dem Speichern.</p>
       </form>
+      <div id="game-slot" class="game-preview-slot"></div>
     </section>`;
+  }
+
+  function draftConfig(form) {
+    const fields = new FormData(form);
+    const kind = fields.get('kind');
+    if (!kind) return null;
+    const config = {kind,seconds:Number(fields.get('seconds'))};
+    const input = String(fields.get('levels') || '').trim();
+    if (input) {
+      try { config.levels = JSON.parse(input); }
+      catch { throw new Error('Die Levels enthalten ungültiges JSON.'); }
+    }
+    if (!gameRules.validateConfig(config)) {
+      throw new Error('Prüfe die Spielzeit und die Level anhand der Vorlage. Du kannst bis zu 12 Level speichern.');
+    }
+    return config;
   }
 
   function mountEditor() {
@@ -272,8 +299,9 @@ const learningGames = (() => {
     const kind = form.elements.namedItem('kind');
     const levels = form.elements.namedItem('levels');
     const settings = document.querySelector('#topic-game-settings');
+    const preview = document.querySelector('#topic-game-preview');
     kind.onchange = () => {
-      settings.disabled = settings.hidden = !kind.value;
+      preview.disabled = settings.disabled = settings.hidden = !kind.value;
       document.querySelector('#topic-game-help').textContent = schemas[kind.value] || '';
     };
     document.querySelector('#topic-game-template').onclick = () => {
@@ -281,20 +309,20 @@ const learningGames = (() => {
         levels.value = JSON.stringify(gameRules.presets[kind.value], null, 2);
       }
     };
+    preview.onclick = () => {
+      if (!form.reportValidity()) return;
+      let config;
+      try { config = draftConfig(form); }
+      catch (error) { return toast(error.message); }
+      if (!config || !begin(activeTopic(), gameRules.resolve({game:config}), true)) return;
+      repaint();
+      document.querySelector('#game-slot').scrollIntoView({block:'start'});
+    };
     form.onsubmit = async event => {
       event.preventDefault();
-      const fields = new FormData(form);
-      const selected = fields.get('kind');
-      let config = null;
-      if (selected) {
-        config = {kind:selected,seconds:Number(fields.get('seconds'))};
-        const input = String(fields.get('levels') || '').trim();
-        if (input) {
-          try { config.levels = JSON.parse(input); }
-          catch { return toast('Die Levels enthalten ungültiges JSON.'); }
-        }
-      }
-      if (!gameRules.validateConfig(config)) return toast('Prüfe die Spielzeit und die Level anhand der Vorlage. Du kannst bis zu 12 Level speichern.');
+      let config;
+      try { config = draftConfig(form); }
+      catch (error) { return toast(error.message); }
       const course = state.course, previous = course.game;
       course.game = config;
       await save();

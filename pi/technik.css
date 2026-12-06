@@ -528,6 +528,7 @@ button.danger-button:hover { background: #3b252a; }
 .port-1 { right: 0; }
 .port-3 { left: 0; }
 .game-editor { margin: 18px 0 110px; }
-.game-editor #topic-game-form > button { margin-top: 12px; }
+.game-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.game-preview-slot:not(:empty) { margin-top: 16px; scroll-margin-top: 12px; }
 .game-editor #topic-game-levels { font-family: var(--mono); }
 body:has(.game-workspace) > .companion { display: none; }
