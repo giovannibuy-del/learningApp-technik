@@ -40,9 +40,34 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const answer=fill?b.answer.trim().normalize('NFC'):b.answer;
  const right=fill?chapter.answers.some(value=>value.trim().normalize('NFC')===answer):chapter.correct===answer;
  topic.answers[b.chapter]=answer;topic.done=topic.done.filter(i=>i!==b.chapter);if(right)topic.done.push(b.chapter);await db.prepare('INSERT INTO progress(user_id,topic_id,data) VALUES(?,?,?) ON CONFLICT(user_id,topic_id) DO UPDATE SET data=excluded.data').bind(user.user_id,topic.id,JSON.stringify({done:topic.done,current:b.chapter,answers:topic.answers,revision:signature(data.topics.find(t=>t.id===topic.id).course)})).run();return json(await visible(db,user))}
- if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare('SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL})}
+ if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
  if(url.pathname==='/api/groups'&&request.method==='POST'){requireAdmin();const b=await input();if(!text(b.name))fail(400,'Bitte einen Gruppennamen eingeben.');await db.prepare('INSERT INTO learning_groups(id,name) VALUES(?,?)').bind(uuid(),b.name.trim()).run();return json({ok:true})}
- if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');await db.prepare('INSERT INTO members(id,email,name,role,group_id,active) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active').bind(uuid(),mail,b.name.trim(),b.role,b.groupId||null,b.active?1:0).run();return json({ok:true})}
+ if(url.pathname==='/api/course-members'&&request.method==='PUT'){
+   requireAdmin();
+   if(!env.STUDENT_CODES)fail(404,'Der Kurszugang ist nicht eingerichtet.');
+   const b=await input();
+   if(!text(b.name)||typeof b.active!=='boolean'||(b.rotate!==undefined&&typeof b.rotate!=='boolean'))fail(400,'Ungültiger Kursbenutzer.');
+   if(!text(b.groupId)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Wähle eine gültige Gruppe.');
+   const id=b.id??uuid(), writes=[];
+   if(b.id!==undefined){
+     if(!text(id)||!await db.prepare("SELECT 1 FROM members m JOIN student_codes c ON c.member_id=m.id WHERE m.id=? AND m.role='user'").bind(id).first())fail(404,'Kursbenutzer nicht gefunden.');
+     writes.push(db.prepare('UPDATE members SET name=?,group_id=?,active=? WHERE id=?').bind(b.name.trim(),b.groupId,b.active?1:0,id));
+   }else{
+     const slot=id+'@student.lumio.invalid';
+     writes.push(db.prepare("INSERT INTO members(id,email,user_id,name,role,group_id,active) VALUES (?,?,?,?,'user',?,?)").bind(id,slot,'pi:'+slot,b.name.trim(),b.groupId,b.active?1:0));
+   }
+   let code;
+   if(b.id===undefined||b.rotate){
+     code=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll('+','-').replaceAll('/','_');
+     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+     const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+     writes.push(db.prepare('INSERT INTO student_codes(code_hash,member_id) VALUES (?,?) ON CONFLICT(member_id) DO UPDATE SET code_hash=excluded.code_hash').bind(hash,id));
+   }
+   if(b.rotate||!b.active)writes.push(db.prepare('DELETE FROM student_sessions WHERE member_id=?').bind(id));
+   await db.batch(writes);
+   return json({ok:true,code});
+ }
+ if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail.endsWith('@student.lumio.invalid'))fail(400,'Verwende den Editor für Kursbenutzer.');if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');await db.prepare('INSERT INTO members(id,email,name,role,group_id,active) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active').bind(uuid(),mail,b.name.trim(),b.role,b.groupId||null,b.active?1:0).run();return json({ok:true})}
  if(url.pathname==='/api/assignments'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b.groupId||!Array.isArray(b.topicIds)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Ungültige Gruppe.');const {data}=await dataset(db);if(new Set(b.topicIds).size!==b.topicIds.length||b.topicIds.some(id=>!data.topics.some(t=>t.id===id)))fail(400,'Unbekannter Oberbegriff.');await db.batch([db.prepare('DELETE FROM topic_assignments WHERE group_id=?').bind(b.groupId),...b.topicIds.map(id=>db.prepare('INSERT INTO topic_assignments(group_id,topic_id) VALUES(?,?)').bind(b.groupId,id))]);return json({ok:true})}
  if(url.pathname.startsWith('/api/'))return json({error:'Nicht gefunden.'},404);
  if(!['GET','HEAD'].includes(request.method))return json({error:'Methode nicht erlaubt.'},405);

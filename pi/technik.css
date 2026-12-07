@@ -532,3 +532,15 @@ button.danger-button:hover { background: #3b252a; }
 .game-preview-slot:not(:empty) { margin-top: 16px; scroll-margin-top: 12px; }
 .game-editor #topic-game-levels { font-family: var(--mono); }
 body:has(.game-workspace) > .companion { display: none; }
+
+#course-rotate[hidden] { display: none; }
+dialog input[readonly] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 13px var(--mono);
+}

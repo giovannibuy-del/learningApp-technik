@@ -69,6 +69,7 @@ for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql'))
 
 installHtmlPractice(sqlite, htmlPractice);
 const studentLogin = studentOrigin ? createStudentLogin(sqlite, studentOrigin) : null;
+const studentCodes = Boolean(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_codes'").get());
 
 function prepare(sql, parameters = []) {
   const statement = sqlite.prepare(sql);
@@ -154,7 +155,7 @@ function handler(requestOrigin, mode) {
       body = Buffer.concat(chunks);
     }
     const request = new Request(url, { method, headers, body });
-    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: mode }));
+    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: mode, STUDENT_CODES: studentCodes }));
     queue = responseTask.catch(() => {});
     const response = await responseTask;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
