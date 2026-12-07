@@ -1,3 +1,4 @@
+const loginMode=window.__LUMIO_SERVER__?.loginMode;
 if(serverMode){
 const role=sessionUser.role;
 document.querySelector('.save-status').innerHTML='<i></i> Mit Server verbunden';
@@ -6,7 +7,6 @@ document.querySelector('.profile small').textContent=role==='admin'?'Administrat
 const adminNav=document.querySelector('[data-view="admin"]');
 if(role!=='admin')adminNav.hidden=true;
 if(role==='admin'){const btn=document.createElement('button');btn.className='nav';btn.dataset.view='access';btn.innerHTML='<span>♙</span> Benutzer & Gruppen';btn.onclick=()=>navigate('access');adminNav.before(btn)}
-const loginMode=window.__LUMIO_SERVER__?.loginMode;
 if(loginMode==='student'){
   const logout=document.createElement('form');
   logout.method='post';
