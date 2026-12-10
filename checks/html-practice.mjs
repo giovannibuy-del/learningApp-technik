@@ -113,6 +113,27 @@ assert.match(run('state.current=0;course()'), /value="3"/);
 assert.match(run('quizFields({format:"fill"},"<script>")'), /&lt;script&gt;/);
 console.log('PASS: 50 HTML-Aufgaben, 18 Notion-Aufgaben, Datenmigration, Fortschritt, Rollen, Auswahl und Lückentext.');
 
+const skipped = await json('/api/quiz','learner','POST',{topicId:first,chapter:1,skip:true});
+assert.equal(skipped.topics[0].current,2);
+assert.equal(skipped.topics[0].practice[1].last,'skip');
+assert.deepEqual(skipped.topics[0].done,[3,0]);
+assert.equal((await request('/api/learning-dashboard','learner')).status,403);
+await quiz(0,3);
+let dashboard=await json('/api/learning-dashboard');
+const report=dashboard.students.find(student=>student.name==='Test').topics[0];
+assert.equal(report.solved,2);
+assert.equal(report.difficulties.filter(item=>item.pending).length,2);
+assert.equal(report.difficulties.find(item=>item.title===target[0].title).wrong,2);
+assert(!JSON.stringify(report).includes('utf-8'));
+await quiz(0,1);
+dashboard=await json('/api/learning-dashboard');
+assert.equal(dashboard.students.find(student=>student.name==='Test').topics[0].difficulties.find(item=>item.title===target[0].title).pending,false);
+ui.retryState=await json('/api/state','learner');
+run('state=normalizeState(retryState);view="review";render()');
+assert.match(elements['#content'].innerHTML,/Übersprungen/);
+assert.match(elements['#content'].innerHTML,/Gelöste Aufgaben erneut üben/);
+console.log('PASS: Skip, Wiederholung, Fehlversuche und Admin-Dashboard mit geschützten Daten.');
+
 let removals = await json('/api/state');
 const snapshot = structuredClone(removals);
 removals.topics = removals.topics.filter(topic => topic.id !== first);

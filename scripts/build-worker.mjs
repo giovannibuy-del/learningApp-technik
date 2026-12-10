@@ -32,6 +32,7 @@ if (pi) {
     .replace('<script src="app.js">', '<script src="learning-games.js"></script><script src="app.js">')
     .replace('<script src="companion.js">', '<script src="resistor-milo.js"></script><script src="companion.js">')
     .replace('</head>', '<link rel="stylesheet" href="technik.css"></head>')
+    .replace('Wiederholen</button>', 'Wiederholen <small id="practice-count" hidden></small></button>')
     .replace('DEIN LERNRAUM', 'LUMIO TECHNIK')
     .replace('Mein Lernraum <span>', 'Lumio Technik <span>')
     .replace(/<div class="tip">.*?<\/div>/, '')

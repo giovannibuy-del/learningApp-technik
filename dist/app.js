@@ -27,8 +27,14 @@ function switchTopic(index){if(!Number.isInteger(index)||!state.topics[index]||i
 function newChapter(){return {title:'Neuer Beitrag',subtitle:'Dein nächster Aha-Moment',content:'Hier beginnt dein Lerninhalt.',question:'Was hast du gelernt?',answers:['Antwort A','Antwort B','Antwort C'],correct:0,explanation:'Ergänze hier deine Erklärung.',minutes:5}}
 function addTopic(title){if(serverMode&&sessionUser.role!=='admin')return;title=String(title||'').trim();if(!title||title.length>100)return toast('Bitte einen Oberbegriff mit 1–100 Zeichen eingeben.');state.topics.push({course:{title,chapters:[newChapter()]},done:[],current:0,answers:{}});state.activeTopic=state.topics.length-1;editorIndex=0;save();render();toast('Oberbegriff angelegt. Du kannst bis zu 12 Beiträge erstellen.')}
 function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function save(){if(serverMode&&typeof scheduleServerSave==='function'){storageOK=false;return scheduleServerSave()}try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true}catch(e){storageOK=false;toast('Speichern nicht möglich. Bitte Daten exportieren.')}document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert')}
-function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}const percent=()=>Math.round(state.done.length/state.course.chapters.length*100);const resume=()=>{const i=state.course.chapters.findIndex((_,i)=>!state.done.includes(i));return i<0?0:i};
-function navigate(v){if(serverMode&&['admin','access'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
+function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}const percent=()=>Math.round(state.done.length/state.course.chapters.length*100);const resume=()=>{
+ const practice=state.topics[state.activeTopic].practice;
+ const fresh=state.course.chapters.findIndex((_,index)=>!state.done.includes(index)&&!needsPractice(practice?.[index]));
+ if(fresh>=0)return fresh;
+ const unfinished=state.course.chapters.findIndex((_,index)=>!state.done.includes(index));
+ return unfinished<0?0:unfinished;
+};
+function navigate(v){if(serverMode&&['admin','access','dashboard'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
 function path(){return `<div class="path glass" style="--steps:${state.course.chapters.length}">${state.course.chapters.map((c,i)=>`<button class="step ${state.done.includes(i)?'done':''} ${i===state.current?'current':''}" onclick="openChapter(${i})" ${i===state.current?'aria-current="step"':''}><span class="number">${state.done.includes(i)?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(c.title)}</b><small>${state.done.includes(i)?'Abgeschlossen':i===state.current?'Du bist hier':`${c.minutes||5} Min.`}</small></button>`).join('')}</div>`}
 function heading(k,title,text){return `<div class="intro"><span class="eyebrow">${k}</span><h1>${title}</h1><p>${text}</p></div>`}
 const technicalEdition = document.documentElement?.dataset.edition === 'technik';
@@ -87,10 +93,11 @@ function renderLearningFooter(){
      <span class="footer-question-label">Fragen</span>
      <div class="question-steps">${questions.map((question,index)=>{
        const done=state.done.includes(index),active=view==='course'&&index===state.current;
-       const label=`Frage ${index+1} · ${question.title}${done?' · gelöst':''}`;
-       return `<button type="button" class="question-step${done?' done':''}" ${active?'aria-current="step"':''}
+       const pending=needsPractice(state.topics[state.activeTopic].practice?.[index]);
+       const label=`Frage ${index+1} · ${question.title}${pending?' · wiederholen':done?' · gelöst':''}`;
+       return `<button type="button" class="question-step${pending?' practice':done?' done':''}" ${active?'aria-current="step"':''}
          title="${esc(label)}" aria-label="${esc(label)}" onclick="openFooterQuestion(${index})">
-         ${String(index+1).padStart(2,'0')}${done?'<span aria-hidden="true">✓</span>':''}
+         ${String(index+1).padStart(2,'0')}${pending?'<span aria-hidden="true">↻</span>':done?'<span aria-hidden="true">✓</span>':''}
        </button>`;
      }).join('')}</div>
    </div>
@@ -134,26 +141,71 @@ function questionPrompt(question){
    ? `<figure class="code-panel"><figcaption>HTML</figcaption><pre class="question-code"><code>${highlightHtml(lines.join('\n'))}</code></pre></figure>`
    : `<p>${esc(lines.join(' '))}</p>`).join('');
 }
+let freshPractice;
+const needsPractice = item => item?.last==='wrong'||item?.last==='skip';
+function openForPractice(topicIndex,questionIndex){
+ switchTopic(topicIndex);
+ freshPractice={topicIndex,questionIndex};
+ openFooterQuestion(questionIndex);
+}
+function finishSkip(index){
+ if(index+1<state.course.chapters.length)openFooterQuestion(index+1);
+ else navigate('review');
+}
+function skipQuestion(){
+ const index=state.current;
+ freshPractice=undefined;
+ if(serverMode)return submitServerQuiz(undefined,true);
+ const topic=state.topics[state.activeTopic];
+ const practice=topic.practice??={};
+ const item=practice[index]??={wrong:0,skips:0};
+ item.skips++;
+ item.last='skip';
+ save();
+ finishSkip(index);
+}
+function technicalReview(){
+ const pending=[], solved=[];
+ state.topics.forEach((topic,topicIndex)=>topic.course.chapters.forEach((question,index)=>{
+   const item=topic.practice?.[index];
+   const entry={question,item,topic,topicIndex,index};
+   if(needsPractice(item))pending.push(entry);
+   else if(topic.done.includes(index))solved.push(entry);
+ }));
+ const row=({question,item,topic,topicIndex,index})=>`<button class="chapter-link practice-row" type="button" onclick="openForPractice(${topicIndex},${index})">
+   <span>↻</span><span><strong>${esc(question.title)}</strong><small>${esc(topic.course.title)}</small></span>
+   ${needsPractice(item)?`<span class="practice-status">${item.last==='skip'?'Übersprungen':'Fehlversuch'}${item.wrong>1?` · ${item.wrong} Fehlversuche`:''}</span>`:''}
+ </button>`;
+ return heading('WIEDERHOLEN','Deine Wiederholungsliste','Übersprungene Aufgaben und Aufgaben mit Fehlversuchen erscheinen hier automatisch.')
+   +`<div class="practice-grid"><section class="glass admin-card"><h2>Noch zu üben (${pending.length})</h2>
+   ${pending.length?pending.map(row).join(''):'<p>Keine offenen Wiederholungen.</p>'}</section>
+   <section class="glass admin-card"><h2>Gelöste Aufgaben erneut üben</h2>
+   ${solved.length?solved.map(row).join(''):'<p>Noch keine gelösten Aufgaben.</p>'}</section></div>`;
+}
 function technicalCourse(){
  const index=state.current,questions=state.course.chapters,chapter=questions[index];
- const checked=Object.hasOwn(state.answers,index),right=state.done.includes(index);
+ const item=state.topics[state.activeTopic].practice?.[index];
+ const retry=freshPractice?.topicIndex===state.activeTopic&&freshPractice.questionIndex===index;
+ const checked=!retry&&item?.last!=='skip'&&Object.hasOwn(state.answers,index);
+ const right=checked&&(item?.last ? item.last==='right' : state.done.includes(index));
  const game=typeof learningGames==='undefined'?'':learningGames.card();
  if(game)return `<div class="question-workspace game-workspace"><div id="game-slot">${game}</div></div>`;
  return `<div class="question-workspace">
    <header class="question-heading">
      <div><span class="eyebrow">${esc(state.course.title)}</span>
        <h1 id="active-question" tabindex="-1">${esc(chapter.title)}</h1>
-       <p>Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst</p>
+       <p>Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst${needsPractice(item)?' · Zur Wiederholung markiert':''}</p>
      </div>
      <div id="quiz-companion"></div>
    </header>
    <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
      <div class="question-prompt">${questionPrompt(chapter.question)}</div>
      <form id="quiz-form">
-       ${quizFields(chapter,state.answers[index])}
+       ${quizFields(chapter,retry||item?.last==='skip'?undefined:state.answers[index])}
        ${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong>${right?`<br>${esc(chapter.explanation)}`:''}</div>`:''}
        <div class="lesson-actions">
          <button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'}</button>
+         ${right?'':'<button class="secondary" type="button" onclick="skipQuestion()">Aufgabe überspringen</button>'}
          ${typeof learningGames==='undefined'?'':learningGames.replayMarkup()}
          ${right&&index<questions.length-1?`<button class="secondary" type="button" onclick="openFooterQuestion(${index+1})">Nächste Frage →</button>`:''}
        </div>
@@ -166,8 +218,8 @@ function technicalCourse(){
    </details>
  </div>`;
 }
-function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=state.done.includes(i);return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${state.course.kind==='html-practice'?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div><div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
-function review(){const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
+function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${state.course.kind==='html-practice'?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div><div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
  return `<label for="quiz-format">Aufgabenformat</label>
@@ -229,7 +281,13 @@ function selectEditor(i){editorIndex=i;render()}function addChapter(){if(serverM
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
 renderLearningFooter();
+if(technicalEdition){
+ const count=state.topics.reduce((n,topic)=>n+Object.values(topic.practice??{}).filter(needsPractice).length,0);
+ const badge=document.querySelector('#practice-count');
+ if(badge){badge.hidden=count===0;badge.textContent=count;}
+}
 if(view!=='course'&&typeof learningGames!=='undefined')learningGames.clear();
+if(view==='dashboard'&&typeof renderLearningDashboard==='function'){renderLearningDashboard();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='access'&&typeof renderAccess==='function'){renderAccess();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(!state.topics.length){
  const canEdit=!serverMode||sessionUser.role==='admin';
@@ -253,8 +311,12 @@ if(typeof learningGames!=='undefined'){
 }
 document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
 const a=item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
-if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=games?.complete(state.topics[state.activeTopic]);state.answers[state.current]=a;state.done=state.done.filter(i=>i!==state.current);
-if(item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct)state.done.push(state.current);save();const y=window.scrollY, started=games?.autoStart(complete);render();window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form){
+if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');freshPractice=undefined;if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=games?.complete(state.topics[state.activeTopic]);state.answers[state.current]=a;
+const correct=item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct;
+if(correct&&!state.done.includes(state.current))state.done.push(state.current);
+const practice=state.topics[state.activeTopic].practice??={};
+const attempt=practice[state.current]??={wrong:0,skips:0};
+attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form){
 const format=document.querySelector('#quiz-format');
 format.onchange=()=>{
  const fill=format.value==='fill';

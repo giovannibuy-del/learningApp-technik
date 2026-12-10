@@ -6,7 +6,13 @@ document.querySelector('.profile strong').textContent=sessionUser.name;
 document.querySelector('.profile small').textContent=role==='admin'?'Administrator':'Benutzer';
 const adminNav=document.querySelector('[data-view="admin"]');
 if(role!=='admin')adminNav.hidden=true;
-if(role==='admin'){const btn=document.createElement('button');btn.className='nav';btn.dataset.view='access';btn.innerHTML='<span>♙</span> Benutzer & Gruppen';btn.onclick=()=>navigate('access');adminNav.before(btn)}
+if(role==='admin'){const btn=document.createElement('button');btn.className='nav';btn.dataset.view='access';btn.innerHTML='<span>♙</span> Benutzer & Gruppen';btn.onclick=()=>navigate('access');adminNav.before(btn);
+ const dashboard=document.createElement('button');
+ dashboard.className='nav';dashboard.dataset.view='dashboard';dashboard.type='button';
+ dashboard.innerHTML='<span aria-hidden="true">◷</span> Lernstand';
+ dashboard.setAttribute('aria-label','Lernstand');
+ dashboard.onclick=()=>navigate('dashboard');adminNav.before(dashboard);
+}
 if(loginMode==='student'){
   const logout=document.createElement('form');
   logout.method='post';
@@ -50,7 +56,7 @@ async function deleteServerTopic(id){
    document.body.dataset.saving='false';
  }
 }
-async function submitServerQuiz(answer){
+async function submitServerQuiz(answer,skip=false){
  if(document.body.dataset.saving==='true')return;
  document.body.dataset.saving='true';
  const topic=state.topics[state.activeTopic],chapter=state.current;
@@ -58,16 +64,45 @@ async function submitServerQuiz(answer){
  const complete=games?.complete(topic);
  try{
    await saveQueue;
-   const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,answer});
+   const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,...(skip?{skip:true}:{answer})});
    const y=window.scrollY;
    applyServerData(result);
    const current=state.topics[state.activeTopic];
-   const launched=current?.id===topic.id&&games?.autoStart(complete,current);
+   if(skip&&current?.id===topic.id&&view==='course'){
+     if(chapter+1<current.course.chapters.length){render();window.scrollTo(0,0);focusQuestion();}
+     else navigate('review');
+     return;
+   }
+   const launched=!skip&&current?.id===topic.id&&games?.autoStart(complete,current);
    render();
    window.scrollTo(0,launched?0:y);
    if(launched)focusQuestion();
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
+}
+async function renderLearningDashboard(){
+ const root=document.querySelector('#content');
+ document.querySelector('#breadcrumb').textContent='Lernstand';
+ document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='dashboard'));
+ root.innerHTML=heading('ADMINISTRATION','Lernstand','Fortschritt und Aufgaben mit Fehlversuchen oder Überspringen je Studierendem.')+'<p role="status">Lernstand wird geladen …</p>';
+ try{
+   await saveQueue;
+   const {students}=await api('/api/learning-dashboard');
+   if(view!=='dashboard')return;
+   const report=students.map(student=>{
+     const counts=student.topics.reduce((sum,topic)=>({solved:sum.solved+topic.solved,total:sum.total+topic.total,open:sum.open+topic.difficulties.filter(item=>item.pending).length}),{solved:0,total:0,open:0});
+     return `<details class="admin-card glass dashboard-student">
+       <summary><strong>${esc(student.name)}</strong><span>${esc(student.group||'Ohne Gruppe')}${student.active?'':' · deaktiviert'}</span>
+         <span>${counts.solved}/${counts.total} gelöst · ${counts.open} offen zur Wiederholung</span></summary>
+       ${student.topics.length?student.topics.map(topic=>`<div class="dashboard-topic"><h3>${esc(topic.title)} · ${topic.solved}/${topic.total}</h3>
+         ${topic.difficulties.length?`<ul>${topic.difficulties.map(item=>`<li>${esc(item.title)} · ${item.wrong} Fehlversuche · ${item.skips} übersprungen · ${item.pending?'Wiederholung offen':'inzwischen gelöst'}</li>`).join('')}</ul>`:''}
+       </div>`).join(''):'<p>Keine Lernpfade freigegeben.</p>'}
+     </details>`;
+   }).join('');
+   root.innerHTML=heading('ADMINISTRATION','Lernstand','Öffne einen Eintrag für die Lernpfade und die Aufgaben, die wiederholt werden.')+(report||'<p>Keine Studierenden angelegt.</p>');
+ }catch(error){
+   if(view==='dashboard')root.querySelector('[role=status]').textContent='Lernstand konnte nicht geladen werden. '+error.message;
+ }
 }
 function courseMemberForm(groups){
  return `<section class="admin-card glass">

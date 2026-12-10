@@ -19,7 +19,40 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  async function identity(request,env){const uid=request.headers.get('oai-authenticated-user-id'),mail=request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();if(!uid||!mail)return null;if(!env.DB||!env.OWNER_EMAIL)fail(503,'Die Benutzerverwaltung wird eingerichtet.');const db=env.DB;
  if(mail===env.OWNER_EMAIL.toLowerCase()){await db.prepare("INSERT OR IGNORE INTO members(id,email,user_id,name,role,active) VALUES(?,?,?,?,'admin',1)").bind(uuid(),mail,uid,'Eigentümer').run();const owner=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first();if(!owner||owner.email!==mail)fail(403,'Das Eigentümerkonto konnte nicht eindeutig zugeordnet werden.');return {...owner,role:'admin',active:1,owner:true}}
  let member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first();if(!member){member=await db.prepare('SELECT * FROM members WHERE email=? AND user_id IS NULL AND active=1').bind(mail).first();if(member){await db.prepare('UPDATE members SET user_id=? WHERE id=? AND user_id IS NULL').bind(uid,member.id).run();member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first()}}return member&&member.active?member:{denied:true};}
- async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{let p=completed.get(t.id)||{done:[],current:0,answers:{}};if(p.revision!==signature(t.course))p={done:[],current:p.current||0,answers:{}};const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers}});return {topics,activeTopic:0,companion:data.companion,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ function readProgress(saved,course){
+   if(saved?.revision!==signature(course))return {done:[],answers:{},practice:{},current:saved?.current||0};
+   const practice={...saved.practice};
+   for(const [index] of Object.entries(saved.answers)){
+     if(!practice[index]&&!saved.done.includes(Number(index)))practice[index]={wrong:1,skips:0,last:'wrong'};
+   }
+   return {...saved,practice};
+ }
+ function saveProgress(db,userId,topic,current,course){
+   const data={done:topic.done,current,answers:topic.answers,practice:topic.practice,revision:signature(course)};
+   return db.prepare('INSERT INTO progress(user_id,topic_id,data) VALUES(?,?,?) ON CONFLICT(user_id,topic_id) DO UPDATE SET data=excluded.data')
+     .bind(userId,topic.id,JSON.stringify(data)).run();
+ }
+ async function learningDashboard(db){
+   const {data}=await dataset(db), courses=new Map(data.topics.map(t=>[t.id,t.course]));
+   const members=await db.prepare(`SELECT m.id,m.name,m.active,g.name AS group_name
+     FROM members m LEFT JOIN learning_groups g ON g.id=m.group_id WHERE m.role='user' ORDER BY m.name`).all();
+   const assigned=await db.prepare(`SELECT m.id,a.topic_id,p.data FROM members m
+     JOIN topic_assignments a ON a.group_id=m.group_id LEFT JOIN progress p ON p.user_id=m.user_id AND p.topic_id=a.topic_id
+     WHERE m.role='user'`).all();
+   const byMember=new Map(members.results.map(m=>[m.id,{name:m.name,active:!!m.active,group:m.group_name,topics:[]}]));
+   for(const row of assigned.results){
+     const course=courses.get(row.topic_id);
+     if(!course)continue;
+     const progress=readProgress(row.data?JSON.parse(row.data):null,course);
+     const difficulties=course.chapters.flatMap((chapter,index)=>{
+       const item=progress.practice[index];
+       return item&&(item.wrong||item.skips)?[{title:chapter.title,wrong:item.wrong,skips:item.skips,pending:item.last!=='right'}]:[];
+     });
+     byMember.get(row.id).topics.push({title:course.title,total:course.chapters.length,solved:progress.done.length,difficulties});
+   }
+   return {students:[...byMember.values()]};
+ }
+ async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
@@ -33,13 +66,43 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
  }
  writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(await visible(db,user))}
- if(url.pathname==='/api/progress'&&request.method==='PUT'){const b=await input(),v=await visible(db,user),topic=v.topics.find(t=>t.id===b.topicId);if(!topic)fail(403,'Dieser Lernbereich ist nicht freigegeben.');if(!Number.isInteger(b.current)||b.current<0||b.current>=topic.course.chapters.length)fail(400,'Ungültiger Beitrag.');await db.prepare('INSERT INTO progress(user_id,topic_id,data) VALUES(?,?,?) ON CONFLICT(user_id,topic_id) DO UPDATE SET data=excluded.data').bind(user.user_id,topic.id,JSON.stringify({done:topic.done,current:b.current,answers:topic.answers,revision:signature((await dataset(db)).data.topics.find(t=>t.id===topic.id).course)})).run();return json({ok:true})}
- if(url.pathname==='/api/quiz'&&request.method==='POST'){const b=await input(),v=await visible(db,user),topic=v.topics.find(t=>t.id===b.topicId);if(!topic)fail(403,'Dieser Lernbereich ist nicht freigegeben.');if(!Number.isInteger(b.chapter)||b.chapter<0||b.chapter>=topic.course.chapters.length)fail(400,'Ungültige Aufgabe.');const {data}=await dataset(db),chapter=data.topics.find(t=>t.id===topic.id).course.chapters[b.chapter];
- const fill=chapter.format==='fill';
- if(fill ? !text(b.answer,200) : !Number.isInteger(b.answer)||b.answer<0||b.answer>=chapter.answers.length)fail(400,'Ungültige Antwort.');
- const answer=fill?b.answer.trim().normalize('NFC'):b.answer;
- const right=fill?chapter.answers.some(value=>value.trim().normalize('NFC')===answer):chapter.correct===answer;
- topic.answers[b.chapter]=answer;topic.done=topic.done.filter(i=>i!==b.chapter);if(right)topic.done.push(b.chapter);await db.prepare('INSERT INTO progress(user_id,topic_id,data) VALUES(?,?,?) ON CONFLICT(user_id,topic_id) DO UPDATE SET data=excluded.data').bind(user.user_id,topic.id,JSON.stringify({done:topic.done,current:b.chapter,answers:topic.answers,revision:signature(data.topics.find(t=>t.id===topic.id).course)})).run();return json(await visible(db,user))}
+ if(url.pathname==='/api/learning-dashboard'&&request.method==='GET'){
+   requireAdmin();
+   return json(await learningDashboard(db));
+ }
+ if(url.pathname==='/api/progress'&&request.method==='PUT'){
+   const b=await input(),v=await visible(db,user),topic=v.topics.find(t=>t.id===b.topicId);
+   if(!topic)fail(403,'Dieser Lernbereich ist nicht freigegeben.');
+   if(!Number.isInteger(b.current)||b.current<0||b.current>=topic.course.chapters.length)fail(400,'Ungültiger Beitrag.');
+   const {data}=await dataset(db);
+   await saveProgress(db,user.user_id,topic,b.current,data.topics.find(t=>t.id===topic.id).course);
+   return json({ok:true});
+ }
+ if(url.pathname==='/api/quiz'&&request.method==='POST'){
+   const b=await input(),v=await visible(db,user),topic=v.topics.find(t=>t.id===b.topicId);
+   if(!topic)fail(403,'Dieser Lernbereich ist nicht freigegeben.');
+   if(!Number.isInteger(b.chapter)||b.chapter<0||b.chapter>=topic.course.chapters.length)fail(400,'Ungültige Aufgabe.');
+   const {data}=await dataset(db),course=data.topics.find(t=>t.id===topic.id).course,chapter=course.chapters[b.chapter];
+   const entry=topic.practice[b.chapter]??{wrong:0,skips:0};
+   let current=b.chapter;
+   if(b.skip===true){
+     entry.skips++;
+     entry.last='skip';
+     current=Math.min(b.chapter+1,course.chapters.length-1);
+   }else{
+     const fill=chapter.format==='fill';
+     if(fill ? !text(b.answer,200) : !Number.isInteger(b.answer)||b.answer<0||b.answer>=chapter.answers.length)fail(400,'Ungültige Antwort.');
+     const answer=fill?b.answer.trim().normalize('NFC'):b.answer;
+     const right=fill?chapter.answers.some(value=>value.trim().normalize('NFC')===answer):chapter.correct===answer;
+     topic.answers[b.chapter]=answer;
+     entry.last=right?'right':'wrong';
+     if(right&&!topic.done.includes(b.chapter))topic.done.push(b.chapter);
+     if(!right)entry.wrong++;
+   }
+   topic.practice[b.chapter]=entry;
+   await saveProgress(db,user.user_id,topic,current,course);
+   return json(await visible(db,user));
+ }
  if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
  if(url.pathname==='/api/groups'&&request.method==='POST'){requireAdmin();const b=await input();if(!text(b.name))fail(400,'Bitte einen Gruppennamen eingeben.');await db.prepare('INSERT INTO learning_groups(id,name) VALUES(?,?)').bind(uuid(),b.name.trim()).run();return json({ok:true})}
  if(url.pathname==='/api/course-members'&&request.method==='PUT'){

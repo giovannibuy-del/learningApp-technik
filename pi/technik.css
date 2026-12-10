@@ -544,3 +544,15 @@ dialog input[readonly] {
   border-radius: 7px;
   font: 13px var(--mono);
 }
+
+.question-step.practice { color: var(--amber); }
+.question-step.practice[aria-current="step"] { color: #10251f; }
+.practice-grid { display: grid; gap: 16px; }
+.practice-row { text-align: left; min-height: 45px; }
+.practice-row small { display: block; color: var(--muted); }
+.practice-row .practice-status { margin-left: auto; color: var(--amber); font-size: 11px; }
+.dashboard-student { margin: 10px 0; padding: 14px 18px; }
+.dashboard-student summary { cursor: pointer; color: var(--ink); }
+.dashboard-student summary span { margin-left: 12px; color: var(--muted); }
+.dashboard-topic { border-top: 1px solid var(--line); margin-top: 10px; }
+.dashboard-topic li { margin-bottom: 5px; }
