@@ -7,7 +7,8 @@ import { accessAccount, createAccessVerifier, validEmail } from './cloudflare-ac
 import { DatabaseSync } from 'node:sqlite';
 import worker from './build/index.js';
 import { htmlPractice } from './html-practice.mjs';
-import { installHtmlPractice } from './install-html-practice.mjs';
+import { cssPractice } from './css-practice.mjs';
+import { installCssPractice, installHtmlPractice } from './install-html-practice.mjs';
 
 const { OWNER_EMAIL, LUMIO_CREDENTIALS, LUMIO_DB, LUMIO_CERT, LUMIO_KEY, LUMIO_ORIGIN } = process.env;
 if (![OWNER_EMAIL, LUMIO_CREDENTIALS, LUMIO_DB, LUMIO_CERT, LUMIO_KEY, LUMIO_ORIGIN].every(Boolean)) {
@@ -68,6 +69,7 @@ for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql'))
 }
 
 installHtmlPractice(sqlite, htmlPractice);
+installCssPractice(sqlite, cssPractice);
 const studentLogin = studentOrigin ? createStudentLogin(sqlite, studentOrigin) : null;
 const studentCodes = Boolean(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_codes'").get());
 

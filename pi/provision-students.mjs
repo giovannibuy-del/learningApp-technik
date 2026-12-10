@@ -23,7 +23,7 @@ try {
     if(chunks.length!==data.chunks) throw new Error('Der Lernstand ist unvollständig.');
     data = JSON.parse(chunks.map(part=>part.data).join(''));
   }
-  const topics=data.topics.filter(topic=>topic.course.kind==='html-practice');
+  const topics=data.topics.filter(topic=>['html-practice','css-practice'].includes(topic.course.kind));
   if(!topics.length) throw new Error('Keine HTML-Lernpfade vorhanden.');
   const group=randomUUID();
   db.prepare('INSERT INTO learning_groups VALUES (?,?)').run(group,groupName);

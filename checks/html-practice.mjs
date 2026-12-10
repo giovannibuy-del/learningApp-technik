@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import { createWorker } from '../worker/index.mjs';
 import { createGameRules } from '../pi/game-rules.mjs';
 import { htmlPractice } from '../pi/html-practice.mjs';
-import { installHtmlPractice } from '../pi/install-html-practice.mjs';
+import { cssPractice } from '../pi/css-practice.mjs';
+import { installCssPractice, installHtmlPractice } from '../pi/install-html-practice.mjs';
 
 const questions = htmlPractice.flatMap(topic => topic.course.chapters);
 assert.equal(htmlPractice.length, 10);
@@ -204,3 +205,27 @@ assert.equal((await request('/api/state','owner','PUT',saved)).status,400);
 saved.topics[0].course.game = null;
 assert.equal((await json('/api/state','owner','PUT',saved)).topics[0].course.game,null);
 console.log('PASS: Eigene Spiellevels speichern, Spielzeit validieren und Bonusspiel deaktivieren.');
+
+const cssQuestions = cssPractice.flatMap(topic => topic.course.chapters);
+assert.equal(cssPractice.length, 4);
+assert(cssPractice.every(topic => topic.course.chapters.length === 5));
+assert.equal(new Set(cssQuestions.map(item => item.question)).size, 20);
+assert.equal(cssQuestions.filter(item => item.format === 'fill').length, 9);
+
+const cssDb = new DatabaseSync(':memory:');
+cssDb.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
+cssDb.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
+cssDb.prepare('INSERT INTO app_state VALUES (1, ?, 1)').run(JSON.stringify(seed));
+cssDb.exec("INSERT INTO learning_groups VALUES ('class', 'HTML-Kurs'), ('other', 'Andere Gruppe')");
+installCssPractice(cssDb, cssPractice);
+installCssPractice(cssDb, cssPractice);
+const cssState = cssDb.prepare('SELECT data, version FROM app_state').get();
+assert.equal(cssState.version, 2);
+assert.equal(cssState.data, JSON.stringify({ ...seed, topics: [...seed.topics, ...cssPractice] }));
+assert.deepEqual(
+  cssDb.prepare("SELECT topic_id FROM topic_assignments WHERE group_id = 'class' ORDER BY topic_id").all().map(row => row.topic_id),
+  cssPractice.map(topic => topic.id).sort(),
+);
+assert.equal(cssDb.prepare("SELECT count(*) AS count FROM topic_assignments WHERE group_id = 'other'").get().count, 0);
+cssDb.close();
+console.log('PASS: 20 CSS-Aufgaben, 9 Lückentexte, bestehender Katalog und einmalige Kursfreigabe.');

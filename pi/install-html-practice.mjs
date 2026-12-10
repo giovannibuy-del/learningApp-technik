@@ -1,6 +1,12 @@
-const migration = 'catalog-bz03-html-2026-11-27-v1';
-
 export function installHtmlPractice(sqlite, courses) {
+  installPractice(sqlite, courses, 'catalog-bz03-html-2026-11-27-v1');
+}
+
+export function installCssPractice(sqlite, courses) {
+  installPractice(sqlite, courses, 'catalog-p5-css-v1', 'HTML-Kurs');
+}
+
+function installPractice(sqlite, courses, migration, groupName) {
   sqlite.exec('BEGIN IMMEDIATE');
   try {
     const applied = sqlite.prepare('SELECT 1 FROM pi_migrations WHERE name = ?');
@@ -15,9 +21,18 @@ export function installHtmlPractice(sqlite, courses) {
           state = JSON.parse(chunks.map(chunk => chunk.data).join(''));
         }
         const ids = new Set(state.topics.map(topic => topic.id));
-        state.topics.unshift(...courses.filter(course => !ids.has(course.id)));
+        const added = courses.filter(course => !ids.has(course.id));
+        if (groupName) state.topics.push(...added);
+        else state.topics.unshift(...added);
         sqlite.prepare('UPDATE app_state SET data = ?, version = version + 1 WHERE id = 1').run(JSON.stringify(state));
         if (descriptor.chunks) sqlite.prepare('DELETE FROM state_chunks WHERE token = ?').run(descriptor.token);
+      }
+      if (groupName) {
+        const assign = sqlite.prepare(`
+          INSERT OR IGNORE INTO topic_assignments (group_id, topic_id)
+          SELECT id, ? FROM learning_groups WHERE name = ?
+        `);
+        for (const course of courses) assign.run(course.id, groupName);
       }
       sqlite.prepare('INSERT INTO pi_migrations VALUES (?)').run(migration);
     }
