@@ -80,29 +80,53 @@ async function submitServerQuiz(answer,skip=false){
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
 }
+let dashboardTimer;
 async function renderLearningDashboard(){
+ clearTimeout(dashboardTimer);
  const root=document.querySelector('#content');
  document.querySelector('#breadcrumb').textContent='Lernstand';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='dashboard'));
- root.innerHTML=heading('ADMINISTRATION','Lernstand','Fortschritt und Aufgaben mit Fehlversuchen oder Überspringen je Studierendem.')+'<p role="status">Lernstand wird geladen …</p>';
- try{
-   await saveQueue;
-   const {students}=await api('/api/learning-dashboard');
-   if(view!=='dashboard')return;
-   const report=students.map(student=>{
-     const counts=student.topics.reduce((sum,topic)=>({solved:sum.solved+topic.solved,total:sum.total+topic.total,open:sum.open+topic.difficulties.filter(item=>item.pending).length}),{solved:0,total:0,open:0});
-     return `<details class="admin-card glass dashboard-student">
-       <summary><strong>${esc(student.name)}</strong><span>${esc(student.group||'Ohne Gruppe')}${student.active?'':' · deaktiviert'}</span>
-         <span>${counts.solved}/${counts.total} gelöst · ${counts.open} offen zur Wiederholung</span></summary>
-       ${student.topics.length?student.topics.map(topic=>`<div class="dashboard-topic"><h3>${esc(topic.title)} · ${topic.solved}/${topic.total}</h3>
-         ${topic.difficulties.length?`<ul>${topic.difficulties.map(item=>`<li>${esc(item.title)} · ${item.wrong} Fehlversuche · ${item.skips} übersprungen · ${item.pending?'Wiederholung offen':'inzwischen gelöst'}</li>`).join('')}</ul>`:''}
-       </div>`).join(''):'<p>Keine Lernpfade freigegeben.</p>'}
-     </details>`;
-   }).join('');
-   root.innerHTML=heading('ADMINISTRATION','Lernstand','Öffne einen Eintrag für die Lernpfade und die Aufgaben, die wiederholt werden.')+(report||'<p>Keine Studierenden angelegt.</p>');
- }catch(error){
-   if(view==='dashboard')root.querySelector('[role=status]').textContent='Lernstand konnte nicht geladen werden. '+error.message;
+ root.innerHTML=heading('ADMINISTRATION','Lernstand','Öffne einen Eintrag für Lernfortschritt, Wiederholungen und Lösungsabrufe je Aufgabe.')
+   +'<p role="status" id="dashboard-status">Lernstand wird geladen …</p><div id="dashboard-report"></div>';
+ const panel=root.querySelector('#dashboard-report'),status=root.querySelector('#dashboard-status');
+ const isCurrent=()=>view==='dashboard'&&panel.isConnected;
+ let previous;
+ async function refresh(){
+   if(!isCurrent())return;
+   try{
+     await saveQueue;
+     const {students}=await api('/api/learning-dashboard');
+     if(!isCurrent())return;
+     status.textContent='';
+     const snapshot=JSON.stringify(students);
+     if(snapshot===previous)return;
+     previous=snapshot;
+     const open=new Set([...panel.querySelectorAll('details[open]')].map(details=>details.dataset.student));
+     const focused=document.activeElement?.parentElement?.dataset.student;
+     const report=students.map(student=>{
+       const counts=student.topics.reduce((sum,topic)=>({solved:sum.solved+topic.solved,total:sum.total+topic.total,open:sum.open+topic.difficulties.filter(item=>item.pending).length,views:sum.views+(topic.solutions??[]).reduce((total,item)=>total+item.views,0)}),{solved:0,total:0,open:0,views:0});
+       return `<details class="admin-card glass dashboard-student" data-student="${esc(student.id)}" ${open.has(student.id)?'open':''}>
+         <summary><strong>${esc(student.name)}</strong><span>${esc(student.group||'Ohne Gruppe')}${student.active?'':' · deaktiviert'}</span>
+           <span>${counts.solved}/${counts.total} gelöst · ${counts.open} offen zur Wiederholung · ${counts.views} ${counts.views===1?'Lösungsabruf':'Lösungsabrufe'}</span></summary>
+         ${student.topics.length?student.topics.map(topic=>`<div class="dashboard-topic"><h3>${esc(topic.title)} · ${topic.solved}/${topic.total}</h3>
+           ${topic.difficulties.length?`<ul>${topic.difficulties.map(item=>`<li>${esc(item.title)} · ${item.wrong} Fehlversuche · ${item.skips} übersprungen · ${item.pending?'Wiederholung offen':'inzwischen gelöst'}</li>`).join('')}</ul>`:''}
+           ${(topic.solutions??[]).length?`<h4>Lösungsabrufe</h4><ul>${topic.solutions.map(item=>`<li>
+             ${esc(item.title)} · ${item.views}× geöffnet · zuletzt ${new Date(item.lastViewedAt).toLocaleString('de-CH')}</li>`).join('')}</ul>`:''}
+         </div>`).join(''):'<p>Keine Lernpfade freigegeben.</p>'}
+       </details>`;
+     }).join('');
+     panel.innerHTML=report||'<p>Keine Studierenden angelegt.</p>';
+     if(focused){
+       [...panel.querySelectorAll('details')].find(details=>details.dataset.student===focused)
+         ?.querySelector('summary')?.focus({preventScroll:true});
+     }
+   }catch(error){
+     if(isCurrent())status.textContent='Lernstand konnte nicht geladen werden. '+error.message;
+   }finally{
+     if(isCurrent())dashboardTimer=setTimeout(refresh,5000);
+   }
  }
+ await refresh();
 }
 function courseMemberForm(groups){
  return `<section class="admin-card glass">

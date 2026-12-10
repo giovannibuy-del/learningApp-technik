@@ -18,6 +18,7 @@ const oldTopic = { id: 'old', course: { title: 'Bestehender Kurs', chapters: [qu
 const seed = { topics: [...htmlPractice, oldTopic], companion };
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0003_solution_views.sql', import.meta.url), 'utf8'));
 sqlite.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
 
 function prepare(sql, args = []) {
@@ -135,6 +136,24 @@ assert.match(elements['#content'].innerHTML,/Übersprungen/);
 assert.match(elements['#content'].innerHTML,/Gelöste Aufgaben erneut üben/);
 console.log('PASS: Skip, Wiederholung, Fehlversuche und Admin-Dashboard mit geschützten Daten.');
 
+const reveal = (account, topicId, chapter) => json('/api/solution', account, 'POST', { topicId, chapter });
+assert.equal((await request('/api/solution', 'learner', 'POST', {topicId:'old',chapter:0})).status,403);
+assert.equal((await request('/api/solution', 'learner', 'POST', {topicId:first,chapter:100})).status,404);
+await reveal('owner', first, 1);
+assert.deepEqual((await json('/api/learning-dashboard')).students.find(student=>student.name==='Test').topics[0].solutions, []);
+const progressBeforeReveal=(await json('/api/state','learner')).topics[0];
+const result=await reveal('learner', first, 1);
+assert.deepEqual(result.answers,[htmlPractice[0].course.chapters[1].answers[2]]);
+assert.equal(result.explanation,htmlPractice[0].course.chapters[1].explanation);
+const fill=await reveal('learner', first, 3);
+assert.deepEqual(fill.answers,htmlPractice[0].course.chapters[3].answers);
+await reveal('learner', first, 1);
+assert.deepEqual((await json('/api/state','learner')).topics[0],progressBeforeReveal);
+const opens=(await json('/api/learning-dashboard')).students.find(student=>student.name==='Test').topics[0].solutions;
+assert.deepEqual(opens.map(item=>[item.title,item.views]),[[target[1].title,2],[target[3].title,1]]);
+assert(opens.every(item=>Number.isSafeInteger(item.lastViewedAt)&&item.lastViewedAt>0));
+console.log('PASS: Geschützter Lösungsabruf mit Anzahl und Zeitpunkt im Lernstand, ohne Veränderung des Lernfortschritts.');
+
 let removals = await json('/api/state');
 const snapshot = structuredClone(removals);
 removals.topics = removals.topics.filter(topic => topic.id !== first);
@@ -146,6 +165,7 @@ removals = await json('/api/state', 'owner', 'PUT', removals);
 assert(!removals.topics.some(topic => topic.id === first));
 assert.equal(sqlite.prepare('SELECT count(*) AS n FROM topic_assignments').get().n, 0);
 assert.equal(sqlite.prepare('SELECT count(*) AS n FROM progress WHERE topic_id = ?').get(first).n, 0);
+assert.equal(sqlite.prepare('SELECT count(*) AS n FROM solution_views WHERE topic_id = ?').get(first).n, 0);
 assert.deepEqual(removals.topics.find(topic => topic.id === 'old').done, [0]);
 assert.deepEqual((await json('/api/state', 'learner')).topics, []);
 const empty = await json('/api/state', 'owner', 'PUT', {...removals,topics:[]});

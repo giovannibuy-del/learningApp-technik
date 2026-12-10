@@ -27,6 +27,11 @@ function validMiloQuips(quips) {
      Array.isArray(lines) && lines.length <= 30 && lines.every(line => text(line, 240))));
 }
 function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&validMiloQuips(c.quips)&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
+async function solutionRevision(chapter) {
+ const content = JSON.stringify([chapter.question, chapter.format ?? 'choice', chapter.answers, chapter.correct]);
+ const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+ return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 function checkAnswer(chapter, value){
  const fill=chapter.format==='fill';
  if(fill ? !text(value,200) : !Number.isInteger(value)||value<0||value>=chapter.answers.length)fail(400,'Ungültige Antwort.');
@@ -59,7 +64,23 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    const assigned=await db.prepare(`SELECT m.id,a.topic_id,p.data FROM members m
      JOIN topic_assignments a ON a.group_id=m.group_id LEFT JOIN progress p ON p.user_id=m.user_id AND p.topic_id=a.topic_id
      WHERE m.role='user'`).all();
-   const byMember=new Map(members.results.map(m=>[m.id,{name:m.name,active:!!m.active,group:m.group_name,topics:[]}]));
+   const opens = await db.prepare(`
+     SELECT s.* FROM solution_views s JOIN members m ON m.id=s.member_id
+     JOIN topic_assignments a ON a.group_id=m.group_id AND a.topic_id=s.topic_id
+     WHERE m.role='user'
+   `).all();
+   const byTopic = new Map();
+   const revisions = new Map();
+   for (const row of opens.results) {
+     const chapter = courses.get(row.topic_id)?.chapters[row.chapter];
+     if (!chapter) continue;
+     if (!revisions.has(chapter)) revisions.set(chapter, solutionRevision(chapter));
+     if (await revisions.get(chapter) !== row.revision) continue;
+     const key = JSON.stringify([row.member_id, row.topic_id]);
+     if (!byTopic.has(key)) byTopic.set(key, []);
+     byTopic.get(key).push({ chapter: row.chapter, title: chapter.title, views: row.views, lastViewedAt: row.last_viewed_at });
+   }
+   const byMember=new Map(members.results.map(m=>[m.id,{id:m.id,name:m.name,active:!!m.active,group:m.group_name,topics:[]}]));
    for(const row of assigned.results){
      const course=courses.get(row.topic_id);
      if(!course)continue;
@@ -68,7 +89,9 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        const item=progress.practice[index];
        return item&&(item.wrong||item.skips)?[{title:chapter.title,wrong:item.wrong,skips:item.skips,pending:item.last!=='right'}]:[];
      });
-     byMember.get(row.id).topics.push({title:course.title,total:course.chapters.length,solved:progress.done.length,difficulties});
+     const solutions = byTopic.get(JSON.stringify([row.id, row.topic_id])) ?? [];
+     solutions.sort((first, second) => first.chapter - second.chapter);
+     byMember.get(row.id).topics.push({title:course.title,total:course.chapters.length,solved:progress.done.length,difficulties,solutions});
    }
    return {students:[...byMember.values()]};
  }
@@ -107,7 +130,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  }
  const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
  if(removed!=='[]'){
-   for(const table of ['topic_assignments','progress']){
+   for(const table of ['topic_assignments','progress','solution_views']){
      writes.push(db.prepare(`DELETE FROM ${table} WHERE topic_id IN (SELECT value FROM json_each(?))
        AND EXISTS (SELECT 1 FROM app_state WHERE id=1 AND version=?)`).bind(removed,b.version));
    }
@@ -124,6 +147,26 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    const {data}=await dataset(db);
    await saveProgress(db,user.user_id,topic,b.current,data.topics.find(t=>t.id===topic.id).course);
    return json({ok:true});
+ }
+ if (url.pathname === '/api/solution' && request.method === 'POST') {
+   const b = await input();
+   if (!text(b.topicId) || !Number.isInteger(b.chapter) || b.chapter < 0) fail(400, 'Ungültige Aufgabe.');
+   if (!isAdmin && !await db.prepare('SELECT 1 FROM topic_assignments WHERE group_id=? AND topic_id=?')
+     .bind(user.group_id || '', b.topicId).first()) fail(403, 'Dieser Lernbereich ist nicht freigegeben.');
+   const { data } = await dataset(db);
+   const chapter = data.topics.find(topic => topic.id === b.topicId)?.course.chapters[b.chapter];
+   if (!chapter) fail(404, 'Aufgabe nicht gefunden.');
+   if (!isAdmin) {
+     await db.prepare(`
+       INSERT INTO solution_views(member_id,topic_id,chapter,revision,last_viewed_at)
+       VALUES(?,?,?,?,?) ON CONFLICT(member_id,topic_id,chapter,revision) DO UPDATE
+       SET views=views+1,last_viewed_at=excluded.last_viewed_at
+     `).bind(user.id, b.topicId, b.chapter, await solutionRevision(chapter), Date.now()).run();
+   }
+   return json({
+     answers: chapter.format === 'fill' ? chapter.answers : [chapter.answers[chapter.correct]],
+     explanation: chapter.explanation
+   });
  }
  if(url.pathname==='/api/quiz'&&request.method==='POST'){
    const b=await input(),v=await visible(db,user),topic=v.topics.find(t=>t.id===b.topicId);

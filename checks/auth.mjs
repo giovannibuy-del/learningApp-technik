@@ -1,5 +1,5 @@
 import {createWorker} from '../worker/index.mjs';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import os from 'node:os';import path from 'node:path';
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=fs.readFileSync(new URL('../migrations/0001_access.sql',import.meta.url),'utf8');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0003_solution_views'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
 const python=`import sqlite3,json,sys\np=json.load(sys.stdin)\nc=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row\nif 'schema' in p:c.executescript(p['schema']);c.commit();print('{}');sys.exit()\nr=[]\ntry:\n for q in p['queries']:\n  cur=c.execute(q['sql'],q['args']);rows=[dict(x) for x in cur.fetchall()];r.append({'results':rows,'meta':{'changes':max(0,cur.rowcount)}})\n c.commit();print(json.dumps(r))\nexcept Exception:\n c.rollback();raise\n`;
 function sql(queries){const r=spawnSync('python',['-c',python],{input:JSON.stringify({file,queries}),encoding:'utf8'});if(r.status)throw Error(r.stderr);return JSON.parse(r.stdout)}
 spawnSync('python',['-c',python],{input:JSON.stringify({file,schema})});

@@ -74,3 +74,9 @@ button.danger-button:hover { background: #fff0f0; }
  .editor-lesson-meta {grid-template-columns:1fr}
  .editor-tabs button {padding:7px 8px}
 }
+
+.lesson-solution {margin-top:12px}
+.lesson-solution #lesson-solution:not(:empty) {margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface,var(--glass))}
+.lesson-solution ul {margin:7px 0;padding-inline-start:20px}
+.lesson-solution p {margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lesson-solution code {white-space:pre-wrap;overflow-wrap:anywhere}
