@@ -16,11 +16,6 @@ let miloAnimationIndex=Math.floor(Math.random()*miloAnimations.length),lastMiloT
 const miloMotion=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 function miloImageSource(){const pose=miloAnimations[miloAnimationIndex];return `assets/milo/${pose.id}.${miloMotion?.matches?'png':'gif?play=once-v1'}`}
 function syncMiloTask(){
- if(miloIsResistor){
-   const host=view==='course'?document.querySelector('#quiz-companion'):null;
-   const parent=host||document.body;
-   if(companion.parentNode!==parent)parent.appendChild(companion);
- }
  const task=view==='course'&&state.topics?.length!==0?`${state.activeTopic}:${state.current}`:null;if(task!==null&&task!==lastMiloTask){miloAnimationIndex=(miloAnimationIndex+1+Math.floor(Math.random()*(miloAnimations.length-1)))%miloAnimations.length;quipIndex++;paintCompanion()}lastMiloTask=task}
 let quipIndex=0;
 let tipIndex=0,tipTimer,tipExpanded=!miloIsResistor;

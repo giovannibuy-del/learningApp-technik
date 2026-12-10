@@ -239,17 +239,33 @@ dialog::backdrop { background: #030a10b3; }
 .cat-button .resistor-milo {
   position: absolute;
   right: 0;
-  bottom: 22px;
+  bottom: 13px;
   width: 100%;
   height: auto;
   filter: drop-shadow(0 3px 5px #0007);
 }
 
-.cat-button:has(.resistor-milo) { height: 168px; }
+body > .companion {
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(7px + env(safe-area-inset-bottom));
+  width: min(290px, calc(100% - 28px));
+}
+
+.companion .tip-bubble {
+  width: min(100%, 280px);
+  max-height: min(240px, 40dvh);
+  overflow-y: auto;
+  margin: 0 0 6px;
+  border-radius: 16px;
+}
+
+.cat-button:has(.resistor-milo) { width: 108px; height: 98px; }
 .cat-button:has(.resistor-milo) .cat-name {
   right: 50%;
   transform: translateX(50%);
   white-space: nowrap;
+  padding: 2px 5px;
+  bottom: 0;
 }
 .cat-button:has(.resistor-milo) .cat-shadow { display: none; }
 .resistor-action {
@@ -287,7 +303,9 @@ dialog::backdrop { background: #030a10b3; }
 }
 
 @media (max-width: 760px) {
-  .cat-button:has(.resistor-milo) { height: 122px; }
+  body > .companion { right: max(8px, env(safe-area-inset-right)); }
+  .cat-button:has(.resistor-milo) { width: 78px; height: 74px; }
+  .cat-button:has(.resistor-milo) .cat-name { font-size: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -385,10 +403,7 @@ body[data-learning-footer="true"] > .companion {
 .question-workspace { max-width: 860px; margin: 0 auto 25px; }
 body[data-learning-view="course"] main > header { height: 60px; }
 .question-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
+  display: block;
   height: auto;
   margin: 0 0 11px;
   padding: 0;
@@ -454,18 +469,6 @@ body[data-learning-view="course"] main > header { height: 60px; }
 .question-hint summary { color: var(--accent); cursor: pointer; }
 .question-hint .lesson-body { margin-top: 7px; }
 
-#quiz-companion .companion { position: relative; inset: auto; width: 90px; }
-#quiz-companion .cat-button { width: 90px; height: 77px; }
-#quiz-companion .resistor-milo { bottom: 9px; }
-#quiz-companion .cat-name { bottom: 0; font-size: 8px; }
-#quiz-companion .tip-bubble {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin: 5px 0 0;
-  border-radius: 12px;
-}
-
 @media (min-width: 761px) {
   body[data-learning-footer="true"] .sidebar {
     height: calc(100vh - 32px - var(--path-footer-height) - env(safe-area-inset-bottom));
@@ -490,9 +493,6 @@ body[data-learning-view="course"] main > header { height: 60px; }
   body[data-learning-view="course"] .sidebar nav { margin-top: 3px; }
   body[data-learning-view="course"] .sidebar .nav { padding-block: 6px; }
   .question-heading { margin-bottom: 8px; }
-  #quiz-companion .companion, #quiz-companion .cat-button { width: 69px; }
-  #quiz-companion .cat-button { height: 62px; }
-  #quiz-companion .cat-name { font-size: 7px; padding: 2px 4px; }
 }
 
 button.danger-button { color: #ffadad; border-color: #814c53; }
@@ -596,7 +596,6 @@ button.danger-button:hover { background: #3b252a; }
 .game-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .game-preview-slot:not(:empty) { margin-top: 16px; scroll-margin-top: 12px; }
 .game-editor #topic-game-levels { font-family: var(--mono); }
-body:has(.game-workspace) > .companion { display: none; }
 
 #course-rotate[hidden] { display: none; }
 dialog input[readonly] {

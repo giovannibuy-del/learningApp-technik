@@ -245,7 +245,6 @@ function technicalCourse(){
        <h1 id="active-question" tabindex="-1">${esc(chapter.title)}</h1>
        <p>Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst${needsPractice(item)?' · Zur Wiederholung markiert':''}</p>
      </div>
-     <div id="quiz-companion"></div>
    </header>
    <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
      <div class="question-prompt">${questionPrompt(chapter.question, language)}</div>
