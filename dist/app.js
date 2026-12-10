@@ -295,6 +295,7 @@ if(technicalEdition){
  if(badge){badge.hidden=count===0;badge.textContent=count;}
 }
 if(view!=='course'&&typeof learningGames!=='undefined')learningGames.clear();
+if(view==='duels'&&serverMode&&typeof renderDuels==='function'){renderDuels();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='dashboard'&&typeof renderLearningDashboard==='function'){renderLearningDashboard();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='access'&&typeof renderAccess==='function'){renderAccess();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(!state.topics.length){

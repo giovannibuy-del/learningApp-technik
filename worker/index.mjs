@@ -1,3 +1,4 @@
+import { createDuels } from './duels.mjs';
 const security={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com; base-uri 'none'; form-action 'self'"};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...security,'Content-Type':'application/json; charset=utf-8'}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -14,6 +15,13 @@ function validQuestion(c){
 }
 function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
 function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
+function checkAnswer(chapter, value){
+ const fill=chapter.format==='fill';
+ if(fill ? !text(value,200) : !Number.isInteger(value)||value<0||value>=chapter.answers.length)fail(400,'Ungültige Antwort.');
+ const answer=fill?value.trim().normalize('NFC'):value;
+ const right=fill?chapter.answers.some(value=>value.trim().normalize('NFC')===answer):chapter.correct===answer;
+ return { answer, right };
+}
 export function createWorker(assets,seed,validateGame=game=>game===undefined){
  async function dataset(db){let row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first();if(!row){const data={topics:seed.topics.map(t=>({id:t.id||uuid(),course:t.course})),companion:seed.companion};await db.prepare('INSERT OR IGNORE INTO app_state(id,data,version) VALUES(1,?,1)').bind(JSON.stringify(data)).run();row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first()}let stored=JSON.parse(row.data);const token=stored.token;if(stored.chunks){const chunks=await db.prepare('SELECT data FROM state_chunks WHERE token=? ORDER BY part').bind(stored.token).all();if(chunks.results.length!==stored.chunks)fail(503,'Die Lerninhalte sind vorübergehend nicht verfügbar.');stored=JSON.parse(chunks.results.map(c=>c.data).join(''))}return {data:stored,version:row.version,token}}
  async function identity(request,env){const uid=request.headers.get('oai-authenticated-user-id'),mail=request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();if(!uid||!mail)return null;if(!env.DB||!env.OWNER_EMAIL)fail(503,'Die Benutzerverwaltung wird eingerichtet.');const db=env.DB;
@@ -53,10 +61,12 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    return {students:[...byMember.values()]};
  }
  async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
+ if(url.pathname==='/api/duels'||url.pathname.startsWith('/api/duels/'))return await duels(url.pathname,request.method,db,user,input,url.searchParams);
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
  if(removed!=='[]'){
@@ -90,10 +100,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      entry.last='skip';
      current=Math.min(b.chapter+1,course.chapters.length-1);
    }else{
-     const fill=chapter.format==='fill';
-     if(fill ? !text(b.answer,200) : !Number.isInteger(b.answer)||b.answer<0||b.answer>=chapter.answers.length)fail(400,'Ungültige Antwort.');
-     const answer=fill?b.answer.trim().normalize('NFC'):b.answer;
-     const right=fill?chapter.answers.some(value=>value.trim().normalize('NFC')===answer):chapter.correct===answer;
+     const { answer, right } = checkAnswer(chapter, b.answer);
      topic.answers[b.chapter]=answer;
      entry.last=right?'right':'wrong';
      if(right&&!topic.done.includes(b.chapter))topic.done.push(b.chapter);

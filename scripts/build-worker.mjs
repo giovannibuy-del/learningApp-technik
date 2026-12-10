@@ -1,4 +1,5 @@
 import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import {fileURLToPath} from 'node:url';
+import { createDuels } from '../worker/duels.mjs';
 import piCourses from '../pi/courses.mjs';
 import { cssPractice } from '../pi/css-practice.mjs';
 import { htmlPractice } from '../pi/html-practice.mjs';
@@ -46,7 +47,7 @@ if (pi) {
   }
 }
 const output=pi ? path.join(root,'pi/build') : path.join(dir,'server');
-fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nconst validateGame = ('+rulesFactory+')().validateConfig;\nexport default createWorker(ASSETS,SEED,validateGame);\n');
+fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),createDuels.toString()+'\n'+fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8').replace(/^import .*duels.mjs.*\n/, '')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nconst validateGame = ('+rulesFactory+')().validateConfig;\nexport default createWorker(ASSETS,SEED,validateGame);\n');
 if(!pi) {
 fs.writeFileSync(path.join(root,'worker/test-seed.json'),JSON.stringify(seed));
 
