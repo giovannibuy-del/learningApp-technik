@@ -556,3 +556,11 @@ dialog input[readonly] {
 .dashboard-student summary span { margin-left: 12px; color: var(--muted); }
 .dashboard-topic { border-top: 1px solid var(--line); margin-top: 10px; }
 .dashboard-topic li { margin-bottom: 5px; }
+
+.tip-bubble .milo-quip {
+  padding: 6px 9px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  font: 11px/1.5 var(--mono);
+}
