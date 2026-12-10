@@ -645,3 +645,13 @@ dialog input[readonly] {
     border: 2px solid Highlight;
   }
 }
+
+.milo-editor fieldset {border:1px solid var(--line);border-radius:14px;margin:12px 0;padding:12px;min-width:0}
+.milo-editor legend {font-weight:700;padding-inline:5px}
+.milo-editor details {border-top:1px solid var(--line);padding:9px 0}
+.milo-editor summary {cursor:pointer;color:var(--accent)}
+.milo-editor details > div {margin-top:8px}
+.milo-text-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:6px 0}
+.milo-text-row input {min-width:0;margin:0}
+.milo-text-row button {padding:7px 9px}
+.milo-editor [data-add-milo] {margin-block:5px 9px}

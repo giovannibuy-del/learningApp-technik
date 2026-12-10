@@ -21,7 +21,12 @@ function validVideo(video) {
   return video.kind === 'upload' && mediaId.test(video.id);
 }
 function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validVideo(c.video)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
-function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
+function validMiloQuips(quips) {
+ return quips === undefined || (!!quips && typeof quips === 'object' && !Array.isArray(quips) &&
+   Object.entries(quips).every(([id, lines]) => ['breadboard','multimeter','html','oscilloscope'].includes(id) &&
+     Array.isArray(lines) && lines.length <= 30 && lines.every(line => text(line, 240))));
+}
+function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&validMiloQuips(c.quips)&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
 function checkAnswer(chapter, value){
  const fill=chapter.format==='fill';
  if(fill ? !text(value,200) : !Number.isInteger(value)||value<0||value>=chapter.answers.length)fail(400,'Ungültige Antwort.');
