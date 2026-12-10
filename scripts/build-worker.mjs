@@ -22,13 +22,17 @@ if (pi) {
     type: types['.js'],
     text: fs.readFileSync(path.join(root, 'pi/resistor-milo.js'), 'utf8'),
   };
+  assets['/pcb-traces.png'] = {
+    type: types['.png'],
+    base64: fs.readFileSync(path.join(root, 'pi/pcb-traces.png')).toString('base64'),
+  };
   assets['/technik.css'] = {
     type: types['.css'],
     text: fs.readFileSync(path.join(root, 'pi/technik.css'), 'utf8'),
   };
   assets['/index.html'].text = assets['/index.html'].text
     .replace('<html lang="de">', '<html lang="de" data-edition="technik">')
-    .replace('#dfe8d3', '#0b1319')
+    .replace('#dfe8d3', '#b5cbd0')
     .replace('<span class="brandmark">✳</span>', '<span class="brandmark" aria-hidden="true">&gt;_</span>')
     .replace('Lumio · Dein Lernraum', 'Lumio Technik · Webtechnologie und Elektrotechnik')
     .replace('<script src="app.js">', '<script src="learning-games.js"></script><script src="app.js">')
