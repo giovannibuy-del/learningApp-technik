@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:https';
+import { dirname, join } from 'node:path';
+import { createLessonMedia } from './lesson-media.mjs';
 import { createServer as createLoopbackServer } from 'node:http';
 import { createStudentLogin } from './student-login.mjs';
 import { accessAccount, createAccessVerifier, validEmail } from './cloudflare-access.mjs';
@@ -109,6 +111,7 @@ function authenticatedEmail(authorization) {
   return expected && timingSafeEqual(actual, expected) ? email : null;
 }
 
+const media = createLessonMedia(join(dirname(LUMIO_DB), 'videos'));
 const maxBody = 8_000_000;
 let queue = Promise.resolve();
 function handler(requestOrigin, mode) {
@@ -142,6 +145,22 @@ function handler(requestOrigin, mode) {
       if (incoming.headers[name]) headers.set(name, incoming.headers[name]);
     }
     const method = incoming.method;
+    const env = { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: mode, STUDENT_CODES: studentCodes, mediaExists: media.exists };
+    if (url.pathname === '/api/media' || url.pathname.startsWith('/api/media/')) {
+      const id = url.pathname.slice('/api/media/'.length);
+      const isUpload = method === 'POST' && url.pathname === '/api/media';
+      const isPlayback = ['GET', 'HEAD'].includes(method) && id && url.pathname.startsWith('/api/media/');
+      if (!isUpload && !isPlayback) return outgoing.writeHead(404).end();
+      const accessUrl = new URL('/api/media-access', url);
+      if (isPlayback) accessUrl.searchParams.set('id', id);
+      const access = await worker.fetch(new Request(accessUrl, { headers }), env);
+      if (!access.ok) {
+        outgoing.writeHead(access.status, Object.fromEntries(access.headers));
+        return outgoing.end(method === 'HEAD' ? undefined : await access.text());
+      }
+      if (isUpload) return await media.upload(incoming, outgoing, url);
+      return await media.play(incoming, outgoing, id);
+    }
     let body;
     if (method !== 'GET' && method !== 'HEAD') {
       const chunks = [];
@@ -157,7 +176,7 @@ function handler(requestOrigin, mode) {
       body = Buffer.concat(chunks);
     }
     const request = new Request(url, { method, headers, body });
-    const responseTask = queue.then(() => worker.fetch(request, { DB, OWNER_EMAIL, LOCAL_LOGIN: true, LOGIN_MODE: mode, STUDENT_CODES: studentCodes }));
+    const responseTask = queue.then(() => worker.fetch(request, env));
     queue = responseTask.catch(() => {});
     const response = await responseTask;
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
@@ -170,21 +189,21 @@ function handler(requestOrigin, mode) {
  };
 }
 const server = createServer({
-  cert: readFileSync(LUMIO_CERT), key: readFileSync(LUMIO_KEY), requestTimeout: 30_000,
+  cert: readFileSync(LUMIO_CERT), key: readFileSync(LUMIO_KEY), requestTimeout: 180_000,
 }, handler(origin, 'local'));
 server.listen(Number(origin.port || 443), process.env.LUMIO_BIND || '127.0.0.1', () => {
   console.log('Lumio Technik ist erreichbar unter ' + origin.origin);
 });
 
 if (accessEnabled) {
-  createLoopbackServer({requestTimeout: 30_000}, handler(accessOrigin, 'cloudflare'))
+  createLoopbackServer({requestTimeout: 180_000}, handler(accessOrigin, 'cloudflare'))
     .listen(accessPort, '127.0.0.1', () => {
       console.log('Cloudflare-Tunnel-Origin lauscht auf 127.0.0.1:' + accessPort);
     });
 }
 
 if (studentOrigin) {
-  createLoopbackServer({requestTimeout: 30_000}, handler(studentOrigin, 'student'))
+  createLoopbackServer({requestTimeout: 180_000}, handler(studentOrigin, 'student'))
     .listen(studentPort, '127.0.0.1', () => {
       console.log('Lumio-Kurszugang lauscht auf 127.0.0.1:' + studentPort);
     });

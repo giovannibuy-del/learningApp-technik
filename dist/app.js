@@ -220,13 +220,14 @@ function technicalCourse(){
      </form>
    </section>
    <details class="question-hint glass">
-     <summary>Lernhinweis anzeigen</summary>
+     <summary>${chapter.video?'Lernhinweis und Video anzeigen':'Lernhinweis anzeigen'}</summary>
      ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Illustration zu ${esc(chapter.title)}">`:''}
      <div class="lesson-body">${esc(chapter.content)}</div>
+     ${lessonVideo(chapter)}
    </details>
  </div>`;
 }
-function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div><div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div>${lessonVideo(c)}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
 function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
@@ -284,8 +285,289 @@ async function deleteActiveTopic(){
  render();
  if(storageOK)toast('Oberbegriff gelöscht.');
 }
-function admin(){const c=state.course.chapters[editorIndex];return `${heading('INHALTE VERWALTEN','Platz für dein Wissen.','Gestalte Lerninhalte und Wissenschecks. Änderungen werden für die freigegebenen Gruppen gespeichert.')}<div class="admin-grid"><aside class="admin-card glass"><h3>Beiträge im Oberbegriff</h3><p>${state.course.chapters.length} von ${chapterLimit(state.course)} Beiträgen · Fortschritt separat je Oberbegriff</p>${state.course.chapters.map((c,i)=>`<button class="chapter-link ${editorIndex===i?'selected':''}" onclick="selectEditor(${i})"><span>${String(i+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<div class="toolbar"><button class="secondary" onclick="addChapter()" ${state.course.chapters.length>=chapterLimit(state.course)?'disabled':''}>+ Neuer Beitrag</button></div>${newTopicForm()}<div class="topic-delete"><button id="delete-topic" type="button" class="secondary danger-button">Oberbegriff löschen</button></div><p>Mit einem Export sicherst du alle Oberbegriffe, Beiträge und Fortschritte als Datei.</p><button class="secondary" onclick="exportData()">Daten exportieren ↓</button><label class="file-label">Daten importieren ↑<input id="import" type="file" accept="application/json"></label><p>Importierte Inhalte ersetzen die gemeinsamen Lerninhalte. Bestehende Gruppenfreigaben für diese Inhalte müssen danach erneut gesetzt werden.</p></aside><section class="admin-card glass"><form id="editor"><h3>Beitrag bearbeiten</h3><label for="course-title">Oberbegriff</label><input id="course-title" name="courseTitle" value="${esc(state.course.title)}" required maxlength="100"><label for="chapter-title">Name im Lernpfad</label><input id="chapter-title" name="title" value="${esc(c.title)}" required maxlength="100"><label for="subtitle">Überschrift</label><input id="subtitle" name="subtitle" value="${esc(c.subtitle)}" required maxlength="140"><label for="body">Lerninhalt</label><textarea id="body" name="content" required>${esc(c.content)}</textarea><p>Schreibe deinen Inhalt als Text. Absätze bleiben erhalten; HTML wird aus Sicherheitsgründen als Text angezeigt.</p><label for="minutes">Lesezeit in Minuten</label><input id="minutes" name="minutes" type="number" min="1" max="120" value="${c.minutes||5}" required><label for="image">Bild hinzufügen (PNG, JPG, WebP oder GIF, maximal 1 MB)</label><input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${c.image?'<p>Ein Bild ist hinterlegt. <button type="button" class="text-button" onclick="removeImage()">Bild entfernen</button></p>':''}<h3 style="margin-top:35px">Wissenscheck</h3><label for="question">Frage</label><textarea id="question" name="question" maxlength="1000" required>${esc(c.question)}</textarea>${editorQuizFields(c)}<label for="explanation">Erklärung nach einer richtigen Antwort</label><textarea class="short" id="explanation" name="explanation" required>${esc(c.explanation)}</textarea><div class="lesson-actions"><button class="primary" type="submit">Änderungen speichern ✓</button><button class="secondary" type="button" onclick="openChapter(${editorIndex})">Kapitel ansehen ↗</button></div><p>Wenn du eine Frage oder Antwort änderst, wird der zugehörige Wissenscheck zurückgesetzt.</p></form></section></div>`}
-function selectEditor(i){editorIndex=i;render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;save();render()}function removeImage(){if(serverMode&&sessionUser.role!=='admin')return;delete state.course.chapters[editorIndex].image;save();render();toast('Bild entfernt')}
+const editorTabs = [
+ ['path', 'Lernpfad'], ['lesson', 'Lerninhalt'], ['quiz', 'Wissenscheck'],
+ ...(typeof learningGames === 'undefined' ? [] : [['game', 'Bonusspiel']]),
+ ...(technicalEdition ? [['milo', 'Milo']] : [])
+];
+let editorTab = 'lesson';
+
+function youtubeId(value) {
+ try {
+   const url = new URL(value);
+   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+   const parts = url.pathname.split('/').filter(Boolean);
+   const host = url.hostname;
+   let id;
+   if (host === 'youtu.be' && parts.length === 1) id = parts[0];
+   else if (['youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com'].includes(host)) {
+     if (url.pathname === '/watch') id = url.searchParams.get('v');
+     else if (parts.length === 2 && ['embed','shorts','live'].includes(parts[0])) id = parts[1];
+   }
+   return /^[\w-]{11}$/.test(id || '') ? id : null;
+ } catch { return null; }
+}
+
+function lessonVideo(chapter) {
+ const video = chapter.video;
+ if (!video || typeof video.id !== 'string') return '';
+ const title = esc('Lernvideo · ' + chapter.title);
+ if (video.kind === 'youtube' && /^[\w-]{11}$/.test(video.id)) {
+   return `<div class="lesson-video" data-youtube="${video.id}">
+     <button type="button" class="secondary" data-load-video data-title="${title}">YouTube-Video laden</button>
+     <a href="https://www.youtube.com/watch?v=${video.id}" target="_blank" rel="noopener noreferrer">Auf YouTube öffnen ↗</a>
+   </div>`;
+ }
+ if (video.kind === 'upload' && /^[a-f0-9-]{36}\.(mp4|webm)$/.test(video.id)) {
+   return `<div class="lesson-video"><video controls playsinline preload="none" aria-label="${title}" src="/api/media/${video.id}"></video></div>`;
+ }
+ return '';
+}
+
+function loadLessonVideo(event) {
+ const button = event.currentTarget;
+ const container = button.closest('[data-youtube]');
+ const player = document.createElement('iframe');
+ player.title = button.dataset.title;
+ player.allow = 'autoplay; encrypted-media; picture-in-picture';
+ player.allowFullscreen = true;
+ player.referrerPolicy = 'strict-origin-when-cross-origin';
+ player.src = 'https://www.youtube-nocookie.com/embed/' + container.dataset.youtube + '?autoplay=1';
+ button.replaceWith(player);
+ player.focus();
+}
+
+function editorVideoFields(chapter) {
+ const kind = chapter.video?.kind || '';
+ return `<fieldset class="editor-media">
+   <legend>Lernvideo</legend>
+   <label for="video-kind">Videoquelle</label>
+   <select id="video-kind" name="videoKind">
+     <option value="">Kein Video</option>
+     <option value="youtube" ${kind==='youtube'?'selected':''}>YouTube</option>
+     <option value="upload" ${kind==='upload'?'selected':''}>Eigene Videodatei</option>
+   </select>
+   <fieldset id="youtube-fields" ${kind==='youtube'?'':'hidden disabled'}>
+     <label for="youtube-video">YouTube-Link</label>
+     <input id="youtube-video" type="url" name="youtubeVideo" required maxlength="500" placeholder="https://www.youtube.com/watch?v=…"
+       value="${kind==='youtube'?esc('https://www.youtube.com/watch?v='+chapter.video.id):''}">
+     <p>Der eingebettete Player wird erst beim Klick geladen.</p>
+   </fieldset>
+   <fieldset id="upload-fields" ${kind==='upload'?'':'hidden disabled'}>
+     <label for="upload-video">${kind==='upload'?'Videodatei ersetzen':'Videodatei auswählen'}</label>
+     <input id="upload-video" name="videoFile" type="file" accept="video/mp4,video/webm,.mp4,.webm" ${kind==='upload'?'':'required'}>
+     <p>MP4 oder WebM bis 95 MB. Die Datei wird beim Speichern auf den Raspberry Pi hochgeladen.</p>
+   </fieldset>
+   ${chapter.video?lessonVideo(chapter):''}
+   <p id="video-status" role="status"></p>
+ </fieldset>`;
+}
+
+function adminPanel(id, markup) {
+ return `<section id="editor-panel-${id}" data-editor-panel="${id}" role="tabpanel"
+   aria-labelledby="editor-tab-${id}" ${editorTab===id?'':'hidden'}>${markup}</section>`;
+}
+
+function admin() {
+ const chapter=state.course.chapters[editorIndex];
+ const tabs = editorTabs.map(([id,label]) => `<button id="editor-tab-${id}" type="button" role="tab"
+   data-editor-tab="${id}" aria-controls="editor-panel-${id}" aria-selected="${editorTab===id}"
+   tabindex="${editorTab===id?0:-1}">${label}</button>`).join('');
+ return `${heading('LUMIO ADMINISTRATION','Inhalte verwalten','Wähle eine Aufgabe und bearbeite sie in den Reitern.')}
+ ${topicSelector()}
+ <div class="admin-grid admin-workspace">
+   <aside class="admin-card glass">
+     <h3>Aufgaben im Lernpfad</h3><p>${state.course.chapters.length} von ${chapterLimit(state.course)} Aufgaben</p>
+     ${state.course.chapters.map((item,index)=>`<button class="chapter-link ${editorIndex===index?'selected':''}" onclick="selectEditor(${index})">
+       <span>${String(index+1).padStart(2,'0')}</span>${esc(item.title)}</button>`).join('')}
+     <div class="toolbar"><button class="secondary" onclick="addChapter()" ${state.course.chapters.length>=chapterLimit(state.course)?'disabled':''}>+ Neue Aufgabe</button></div>
+   </aside>
+   <section class="admin-card glass editor-workspace">
+     <div class="editor-tabs" role="tablist" aria-label="Bearbeitung">${tabs}</div>
+     <form id="editor" ${['path','lesson','quiz'].includes(editorTab)?'':'hidden'}>
+       ${adminPanel('path', `
+         <label for="course-title">Name des Lernpfads</label>
+         <input id="course-title" name="courseTitle" value="${esc(state.course.title)}" required maxlength="100">
+       `)}
+       ${adminPanel('lesson', `
+         <label for="chapter-title">Name der Aufgabe</label>
+         <input id="chapter-title" name="title" value="${esc(chapter.title)}" required maxlength="100">
+         <label for="subtitle">Überschrift des Lerninhalts</label>
+         <input id="subtitle" name="subtitle" value="${esc(chapter.subtitle)}" required maxlength="140">
+         <label for="body">Lerninhalt</label>
+         <textarea id="body" name="content" required>${esc(chapter.content)}</textarea>
+         <div class="editor-lesson-meta">
+           <div><label for="minutes">Lesezeit in Minuten</label>
+             <input id="minutes" name="minutes" type="number" min="1" max="120" value="${chapter.minutes||5}" required></div>
+           <div><label for="image">Bild (PNG, JPG, WebP oder GIF, bis 1 MB)</label>
+             <input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+             ${chapter.image?'<label class="editor-check"><input type="checkbox" name="removeImage"> Bild entfernen</label>':''}</div>
+         </div>
+         ${serverMode&&technicalEdition?editorVideoFields(chapter):''}
+       `)}
+       ${adminPanel('quiz', `
+         <label for="question">Frage</label>
+         <textarea id="question" name="question" maxlength="1000" required>${esc(chapter.question)}</textarea>
+         ${editorQuizFields(chapter)}
+         <label for="explanation">Erklärung nach einer richtigen Antwort</label>
+         <textarea class="short" id="explanation" name="explanation" required>${esc(chapter.explanation)}</textarea>
+         <p>Änderungen an Frage oder Antworten setzen den zugehörigen Wissenscheck zurück.</p>
+       `)}
+       <div class="lesson-actions editor-actions">
+         <button class="primary" type="submit">Änderungen speichern</button>
+         <button class="secondary" type="button" onclick="openChapter(${editorIndex})">Aufgabe ansehen ↗</button>
+       </div>
+     </form>
+     <details id="editor-path-tools" ${editorTab==='path'?'':'hidden'}>
+       <summary>Lernpfade und Datensicherung</summary>
+       ${newTopicForm()}
+       <div class="editor-data-actions">
+         <button id="delete-topic" type="button" class="secondary danger-button">Oberbegriff löschen</button>
+         <button class="secondary" type="button" onclick="exportData()">Daten exportieren</button>
+         <label class="file-label">Daten importieren <input id="import" type="file" accept="application/json"></label>
+       </div>
+       <p>Der Export enthält die Lerninhalte und Videoreferenzen. Hochgeladene Videodateien liegen separat auf dem Raspberry Pi.</p>
+     </details>
+     ${typeof learningGames!=='undefined'?adminPanel('game',learningGames.editor(state.course)):''}
+     ${technicalEdition?adminPanel('milo','<div id="admin-milo"></div>'):''}
+   </section>
+ </div>`;
+}
+
+function selectEditorTab(id, focus=false) {
+ editorTab=id;
+ document.querySelectorAll('[data-editor-tab]').forEach(button=>{
+   const selected=button.dataset.editorTab===id;
+   button.setAttribute('aria-selected',String(selected));
+   button.tabIndex=selected?0:-1;
+   if(selected&&focus)button.focus();
+ });
+ document.querySelectorAll('[data-editor-panel]').forEach(panel=>{panel.hidden=panel.dataset.editorPanel!==id});
+ document.querySelector('#editor').hidden=!['path','lesson','quiz'].includes(id);
+ document.querySelector('#editor-path-tools').hidden=id!=='path';
+}
+
+async function readEditorVideo(form, old) {
+ const kind = form.elements.namedItem('videoKind')?.value;
+ if (kind === undefined) return old.video;
+ if (kind === 'youtube') {
+   const id = youtubeId(form.elements.namedItem('youtubeVideo').value.trim());
+   if (!id) throw new Error('Bitte einen gültigen YouTube-Videolink eingeben.');
+   return { kind, id };
+ }
+ if (kind !== 'upload') return undefined;
+ const file = form.elements.namedItem('videoFile').files[0];
+ if (!file) return old.video;
+ if (file.size > 95_000_000) throw new Error('Die Videodatei ist grösser als 95 MB.');
+ const extension = file.name.split('.').at(-1).toLowerCase();
+ const type = {mp4:'video/mp4',webm:'video/webm'}[extension];
+ if (!type) throw new Error('Bitte eine MP4- oder WebM-Datei wählen.');
+ const status = form.querySelector('#video-status');
+ status.textContent='Video wird auf den Raspberry Pi hochgeladen …';
+ const response = await fetch('/api/media', {method:'POST',headers:{'Content-Type':type},body:file});
+ const result = await response.json().catch(()=>({}));
+ if (!response.ok) throw new Error(result.error || 'Das Video konnte nicht hochgeladen werden.');
+ status.textContent='Upload abgeschlossen.';
+ return { kind, id:result.id };
+}
+
+function mountEditorForm(form) {
+ const format=document.querySelector('#quiz-format');
+ format.onchange=()=>{
+   const fill=format.value==='fill';
+   const choice=document.querySelector('#editor-choice'),solutions=document.querySelector('#editor-fill');
+   choice.disabled=choice.hidden=fill;
+   solutions.disabled=solutions.hidden=!fill;
+ };
+ const root=document.querySelector('.editor-tabs');
+ if(root) {
+   root.onclick=event=>{
+     const button=event.target.closest('[data-editor-tab]');
+     if(button)selectEditorTab(button.dataset.editorTab);
+   };
+   root.onkeydown=event=>{
+     const current=editorTabs.findIndex(([id])=>id===editorTab);
+     const last=editorTabs.length-1;
+     const target={ArrowLeft:(current+last)%editorTabs.length,ArrowRight:(current+1)%editorTabs.length,Home:0,End:last}[event.key];
+     if(target===undefined)return;
+     event.preventDefault();
+     selectEditorTab(editorTabs[target][0],true);
+   };
+   form.addEventListener?.('invalid', event=>{
+     const panel=event.target.closest('[data-editor-panel]');
+     if(panel?.hidden) selectEditorTab(panel.dataset.editorPanel);
+   },true);
+ }
+ const kind=form.querySelector?.('#video-kind');
+ if(kind)kind.onchange=()=>{
+   const youtube=form.querySelector('#youtube-fields'),upload=form.querySelector('#upload-fields');
+   youtube.disabled=youtube.hidden=kind.value!=='youtube';
+   upload.disabled=upload.hidden=kind.value!=='upload';
+ };
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const topic=state.topics[state.activeTopic],index=editorIndex,old=topic.course.chapters[index];
+   const fields=new FormData(form),file=document.querySelector('#image').files[0];
+   let image=fields.get('removeImage')?undefined:old.image;
+   const updated={
+     ...old, ...readEditorAnswers(fields), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
+     content:fields.get('content').trim(), question:fields.get('question').trim(),
+     explanation:fields.get('explanation').trim(), minutes:Number(fields.get('minutes'))
+   };
+   if(fields.get('format')!=='fill')delete updated.format;
+   const courseTitle=fields.get('courseTitle').trim();
+   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||!validQuestion(updated)||!updated.explanation||!courseTitle) {
+     return toast('Bitte alle Felder ausfüllen und die richtigen Antworten prüfen.');
+   }
+   const button=form.querySelector('button[type="submit"]');
+   if(button.disabled)return;
+   button.disabled=true;
+   try {
+     if(file) {
+       if(file.size>1024*1024)throw new Error('Das Bild ist zu gross. Bitte maximal 1 MB.');
+       if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))throw new Error('Bitte ein unterstütztes Bildformat wählen.');
+       image=await new Promise((resolve,reject)=>{
+         const reader=new FileReader();
+         reader.onload=()=>resolve(reader.result);
+         reader.onerror=()=>reject(new Error('Das Bild konnte nicht gelesen werden.'));
+         reader.readAsDataURL(file);
+       });
+     }
+     const video=await readEditorVideo(form,old);
+     if(!form.isConnected||state.topics[state.activeTopic]!==topic||editorIndex!==index) {
+       return toast('Der Lernbereich wurde gewechselt. Bitte den Beitrag erneut öffnen und speichern.');
+     }
+     if(video) updated.video=video;
+     else delete updated.video;
+     if(image) updated.image=image;
+     else delete updated.image;
+     const previousTitle=topic.course.title;
+     const previousDone=topic.done;
+     const previousAnswers=topic.answers;
+     if(old.format!==updated.format||old.question!==updated.question||old.correct!==updated.correct||JSON.stringify(old.answers)!==JSON.stringify(updated.answers)) {
+       topic.answers={...topic.answers};
+       delete topic.answers[index];
+       topic.done=topic.done.filter(item=>item!==index);
+     }
+     topic.course.title=courseTitle;
+     topic.course.chapters[index]=updated;
+     await save();
+     if(!storageOK){
+       topic.course.title=previousTitle;
+       topic.course.chapters[index]=old;
+       topic.done=previousDone;
+       topic.answers=previousAnswers;
+       return;
+     }
+     if(!serverMode){toast('Deine Änderungen sind gespeichert.');render();}
+   } catch(error) {
+     const status=form.querySelector('#video-status');
+     if(status)status.textContent='';
+     toast(error.message);
+   } finally {button.disabled=false;}
+ };
+}
+function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
 renderLearningFooter();
@@ -311,7 +593,8 @@ if(!state.topics.length){
  if(create)bindNewTopicForm();
  if(typeof syncMiloTask==='function')syncMiloTask();
  return;
-}document.querySelector('#content').innerHTML=(!technicalEdition||view==='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)()+(view==='admin'&&typeof learningGames!=='undefined'?learningGames.editor(state.course):'');
+}document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
+document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 if(typeof learningGames!=='undefined'){
  learningGames.mount();
  if(view==='admin')learningGames.mountEditor();
@@ -325,13 +608,5 @@ const correct=item.format==='fill'?item.answers.some(value=>value.trim().normali
 if(correct&&!state.done.includes(state.current))state.done.push(state.current);
 const practice=state.topics[state.activeTopic].practice??={};
 const attempt=practice[state.current]??={wrong:0,skips:0};
-attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form){
-const format=document.querySelector('#quiz-format');
-format.onchange=()=>{
- const fill=format.value==='fill';
- const choice=document.querySelector('#editor-choice'),solutions=document.querySelector('#editor-fill');
- choice.disabled=choice.hidden=fill;
- solutions.disabled=solutions.hidden=!fill;
-};
-form.onsubmit=async e=>{e.preventDefault();const submittedTopic=state.activeTopic,submittedIndex=editorIndex;const f=new FormData(form),old=state.course.chapters[editorIndex],file=document.querySelector('#image').files[0];let image=old.image;if(file){if(file.size>1024*1024)return toast('Das Bild ist zu gross. Bitte maximal 1 MB.');if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))return toast('Bitte ein unterstütztes Bildformat wählen.');image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})}if(state.activeTopic!==submittedTopic||editorIndex!==submittedIndex)return toast('Der Lernbereich wurde gewechselt. Bitte den Beitrag erneut öffnen und speichern.');const updated={...readEditorAnswers(f),...(old.source?{source:old.source}:{}),title:f.get('title').trim(),subtitle:f.get('subtitle').trim(),content:f.get('content').trim(),question:f.get('question').trim(),explanation:f.get('explanation').trim(),minutes:Number(f.get('minutes')),...(image?{image}:{})};if(!updated.title||!updated.subtitle||!updated.content||!updated.question||!validQuestion(updated)||!updated.explanation||!f.get('courseTitle').trim())return toast('Bitte alle Felder ausfüllen.');if(old.format!==updated.format||old.question!==updated.question||old.correct!==updated.correct||JSON.stringify(old.answers)!==JSON.stringify(updated.answers)){delete state.answers[editorIndex];state.done=state.done.filter(i=>i!==editorIndex)}state.course.title=f.get('courseTitle').trim();state.course.chapters[editorIndex]=updated;save();if(storageOK)toast('Deine Änderungen sind gespeichert.');render()};}const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;state=normalizeState(data);if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
+attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;state=normalizeState(data);if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view));document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('home')};document.querySelector('#help').onclick=()=>document.querySelector('#info').showModal();document.querySelector('#info .close').onclick=()=>document.querySelector('#info').close();render();

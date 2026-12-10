@@ -1,5 +1,5 @@
 import { createDuels } from './duels.mjs';
-const security={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com; base-uri 'none'; form-action 'self'"};
+const security={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com; base-uri 'none'; form-action 'self'"};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...security,'Content-Type':'application/json; charset=utf-8'}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const text=(value,max=100)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
@@ -13,7 +13,14 @@ function validQuestion(c){
    &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>text(a,fill?200:2000))
    &&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<c.answers.length&&(!fill||c.correct===0);
 }
-function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
+const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
+function validVideo(video) {
+  if (video === undefined) return true;
+  if (!video || typeof video.id !== 'string') return false;
+  if (video.kind === 'youtube') return /^[a-zA-Z0-9_-]{11}$/.test(video.id);
+  return video.kind === 'upload' && mediaId.test(video.id);
+}
+function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validVideo(c.video)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
 function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
 function checkAnswer(chapter, value){
  const fill=chapter.format==='fill';
@@ -67,8 +74,33 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
  if(url.pathname==='/api/duels'||url.pathname.startsWith('/api/duels/'))return await duels(url.pathname,request.method,db,user,input,url.searchParams);
+ if (url.pathname === '/api/media-access' && request.method === 'GET' && env.mediaExists) {
+   const id = url.searchParams.get('id');
+   if (id === null) {
+     requireAdmin();
+     return json({ ok: true });
+   }
+   if (!mediaId.test(id)) fail(404, 'Video nicht gefunden.');
+   if (!isAdmin) {
+     const { data } = await dataset(db);
+     const assignments = await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id || '').all();
+     const allowed = new Set(assignments.results.map(row => row.topic_id));
+     const visibleVideo = data.topics.some(topic => allowed.has(topic.id) &&
+       topic.course.chapters.some(chapter => chapter.video?.kind === 'upload' && chapter.video.id === id));
+     if (!visibleVideo) fail(404, 'Video nicht gefunden.');
+   }
+   return json({ ok: true });
+ }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
- if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
+ if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);
+ const previousUploads = new Set(old.data.topics.flatMap(topic => topic.course.chapters.map(chapter => chapter.video))
+   .filter(video => video?.kind === 'upload').map(video => video.id));
+ const uploads = new Set(b.topics.flatMap(topic => topic.course.chapters.map(chapter => chapter.video))
+   .filter(video => video?.kind === 'upload').map(video => video.id));
+ for (const id of uploads) {
+   if (!previousUploads.has(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Videodatei fehlt auf diesem Server.');
+ }
+ const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
  if(removed!=='[]'){
    for(const table of ['topic_assignments','progress']){
      writes.push(db.prepare(`DELETE FROM ${table} WHERE topic_id IN (SELECT value FROM json_each(?))
