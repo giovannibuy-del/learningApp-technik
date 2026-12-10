@@ -42,7 +42,9 @@ function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.
 };
 function navigate(v){if(serverMode&&['admin','access','dashboard'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
 function path(){return `<div class="path glass" style="--steps:${state.course.chapters.length}">${state.course.chapters.map((c,i)=>`<button class="step ${state.done.includes(i)?'done':''} ${i===state.current?'current':''}" onclick="openChapter(${i})" ${i===state.current?'aria-current="step"':''}><span class="number">${state.done.includes(i)?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(c.title)}</b><small>${state.done.includes(i)?'Abgeschlossen':i===state.current?'Du bist hier':`${c.minutes||5} Min.`}</small></button>`).join('')}</div>`}
-function heading(k,title,text){return `<div class="intro"><span class="eyebrow">${k}</span><h1>${title}</h1><p>${text}</p></div>`}
+function heading(k,title,text,focusId){
+ return `<div class="intro"><span class="eyebrow">${k}</span><h1${focusId?` id="${esc(focusId)}" tabindex="-1"`:''}>${title}</h1><p>${text}</p></div>`;
+}
 const technicalEdition = document.documentElement?.dataset.edition === 'technik';
 function home(){const done=state.done.length;
 const training=['HTML','CSS'].flatMap(language=>{
@@ -88,7 +90,6 @@ function renderLearningFooter(){
  if(!footer)return;
  if(document.body){
    document.body.dataset.learningFooter=String(state.topics.length>0);
-   document.body.dataset.learningView=view;
  }
  footer.hidden=!state.topics.length;
  if(footer.hidden){footer.innerHTML='';return;}
@@ -240,12 +241,8 @@ function technicalCourse(){
  const game=typeof learningGames==='undefined'?'':learningGames.card();
  if(game)return `<div class="question-workspace game-workspace"><div id="game-slot">${game}</div></div>`;
  return `<div class="question-workspace">
-   <header class="question-heading">
-     <div><span class="eyebrow">${esc(state.course.title)}</span>
-       <h1 id="active-question" tabindex="-1">${esc(chapter.title)}</h1>
-       <p>Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst${needsPractice(item)?' · Zur Wiederholung markiert':''}</p>
-     </div>
-   </header>
+   ${heading(esc(state.course.title),esc(chapter.title),
+     `Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst${needsPractice(item)?' · Zur Wiederholung markiert':''}`,'active-question')}
    <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
      <div class="question-prompt">${questionPrompt(chapter.question, language)}</div>
      <form id="quiz-form">
