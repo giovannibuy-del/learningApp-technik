@@ -304,7 +304,27 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    await db.batch(writes);
    return json({ok:true,code});
  }
- if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail.endsWith('@student.lumio.invalid'))fail(400,'Verwende den Editor für Kursbenutzer.');if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');await db.prepare('INSERT INTO members(id,email,name,role,group_id,active) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active').bind(uuid(),mail,b.name.trim(),b.role,b.groupId||null,b.active?1:0).run();return json({ok:true})}
+ if (url.pathname==='/api/members' && request.method==='DELETE') {
+   requireAdmin();
+   const {id}=await input();
+   if(!text(id))fail(400,'Ungültiger Benutzer.');
+   const member=await db.prepare('SELECT id,email,user_id FROM members WHERE id=?').bind(id).first();
+   if(!member)fail(404,'Benutzer nicht gefunden.');
+   if(member.id===user.id||member.email.toLowerCase()===env.OWNER_EMAIL.toLowerCase())fail(403,'Das eigene Konto und das Eigentümerkonto sind geschützt.');
+   await db.batch([
+     db.prepare('DELETE FROM progress WHERE user_id=?').bind(member.user_id),
+     db.prepare('DELETE FROM duels WHERE challenger_id=? OR opponent_id=?').bind(id,id),
+     db.prepare('DELETE FROM solution_views WHERE member_id=?').bind(id),
+     db.prepare('DELETE FROM members WHERE id=?').bind(id)
+   ]);
+   return json({ok:true});
+ }
+ if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail.endsWith('@student.lumio.invalid'))fail(400,'Verwende den Editor für Kursbenutzer.');if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');if(env.STUDENT_CODES){
+   const result=await db.prepare('UPDATE members SET name=?,role=?,group_id=?,active=? WHERE email=?')
+     .bind(b.name.trim(),b.role,b.groupId||null,b.active?1:0,mail).run();
+   if(!result.meta.changes)fail(400,'Neue Benutzer werden mit einem Lumio-Code angelegt.');
+   return json({ok:true});
+ }await db.prepare('INSERT INTO members(id,email,name,role,group_id,active) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active').bind(uuid(),mail,b.name.trim(),b.role,b.groupId||null,b.active?1:0).run();return json({ok:true})}
  if(url.pathname==='/api/assignments'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b.groupId||!Array.isArray(b.topicIds)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Ungültige Gruppe.');const {data}=await dataset(db);if(new Set(b.topicIds).size!==b.topicIds.length||b.topicIds.some(id=>!data.topics.some(t=>t.id===id)))fail(400,'Unbekannter Oberbegriff.');await db.batch([db.prepare('DELETE FROM topic_assignments WHERE group_id=?').bind(b.groupId),...b.topicIds.map(id=>db.prepare('INSERT INTO topic_assignments(group_id,topic_id) VALUES(?,?)').bind(b.groupId,id))]);return json({ok:true})}
  if(url.pathname.startsWith('/api/'))return json({error:'Nicht gefunden.'},404);
  if(!['GET','HEAD'].includes(request.method))return json({error:'Methode nicht erlaubt.'},405);

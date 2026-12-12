@@ -365,8 +365,7 @@ function memberEditor(groups,studentCodes){
    <h3>Benutzer anlegen oder bearbeiten</h3>
    <form id="member-form">
      <input type="hidden" name="id">
-     ${studentCodes?`<label for="member-login">Anmeldung</label>
-       <select id="member-login" name="login"><option value="email">Mit E-Mail</option><option value="code">Mit Lumio-Code</option></select>`:''}
+     ${studentCodes?'<p id="member-login-label">Anmeldung mit Lumio-Code</p>':''}
      <label for="member-name">Name</label>
      <input id="member-name" name="name" required maxlength="100">
      <label for="member-email" id="member-email-label">E-Mail</label>
@@ -390,9 +389,10 @@ function memberEditor(groups,studentCodes){
 function mountMemberEditor(access){
  const form=document.querySelector('#member-form');
  const fields=form.elements;
- const isCode=()=>fields.login?.value==='code';
+ let code=access.studentCodes;
  const update=()=>{
-   const code=isCode();
+   const loginLabel=document.querySelector('#member-login-label');
+   if(loginLabel)loginLabel.textContent=code?'Anmeldung mit Lumio-Code':'Bestehender Zugang per E-Mail';
    fields.email.required=!code;
    fields.groupId.required=code;
    fields.role.disabled=code;
@@ -401,9 +401,9 @@ function mountMemberEditor(access){
    document.querySelector('#member-code-help').hidden=!code;
    document.querySelector('#member-email-label').textContent=code?'E-Mail für Einmalcodes (optional)':'E-Mail für die Anmeldung';
  };
- if(fields.login)fields.login.onchange=update;
  form.onreset=()=>{
-   if(fields.login)fields.login.disabled=false;
+   code=access.studentCodes;
+   fields.email.readOnly=false;
    setTimeout(update,0);
  };
  update();
@@ -412,7 +412,7 @@ function mountMemberEditor(access){
    const button=form.querySelector('button[type=submit]');
    const data=new FormData(form);
    const name=data.get('name'),groupId=data.get('groupId'),active=data.has('active'),email=data.get('email'),id=data.get('id');
-   const code=isCode(),rotate=code&&data.has('rotate');
+   const rotate=code&&data.has('rotate');
    if(rotate&&!confirm('Der bisherige Code und offene Sitzungen werden ungültig. Neuen Code ausstellen?'))return;
    button.disabled=true;
    try{
@@ -426,10 +426,7 @@ function mountMemberEditor(access){
  };
  document.querySelectorAll('[data-member]').forEach(button=>button.onclick=()=>{
    const member=access.members[Number(button.dataset.member)];
-   if(fields.login){
-     fields.login.value=member.course_code?'code':'email';
-     fields.login.disabled=true;
-   }
+   code=!!member.course_code;
    fields.id.value=member.id;
    fields.name.value=member.name;
    fields.email.value=member.course_code?member.recovery_email||'':member.email;
@@ -441,7 +438,16 @@ function mountMemberEditor(access){
    update();
    form.scrollIntoView({behavior:'smooth'});
  });
- form.addEventListener('reset',()=>{fields.email.readOnly=false;});
+ document.querySelectorAll('[data-delete-member]').forEach(button=>button.onclick=async()=>{
+   const member=access.members[Number(button.dataset.deleteMember)];
+   if(!confirm(`Benutzer «${member.name}» endgültig löschen? Lernfortschritt, Lösungsabrufe und Duelle dieses Kontos werden ebenfalls gelöscht.`))return;
+   button.disabled=true;
+   try{
+     await api('/api/members','DELETE',{id:member.id},false);
+     toast('Benutzer gelöscht.');
+     renderAccess();
+   }catch(error){toast(error.message);button.disabled=false;}
+ });
 }
 
 function showCourseCode(name,code){
@@ -517,7 +523,7 @@ function mountGroupAppearanceEditor(){
  };
 }
 
-async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.',loginMode==='cloudflare'?'Verwende die E-Mail-Adresse, mit der sich die Person bei Cloudflare Access anmeldet.':loginMode==='local'?'Benutzer melden sich mit der hier hinterlegten E-Mail-Adresse und ihrem lokalen Zugangsschlüssel an.':'Benutzer melden sich mit dem hier hinterlegten ChatGPT-Konto an.');document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');root.innerHTML+=`<div class="access-grid"><section class="admin-card glass"><h3>Gruppe anlegen</h3><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form><h3 style="margin-top:28px">Lernbereiche freigeben</h3><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>${memberEditor(access.groups,access.studentCodes)}${technicalEdition?groupAppearanceEditor(access.groups):''}<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button>`}</td></tr>`).join('')}</tbody></table></div><p>${loginMode==='cloudflare'?'Gib dieselbe E-Mail-Adresse zusätzlich in Cloudflare Access frei.':loginMode==='local'?'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.':'Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.'}</p></section></div>`;
+async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.',loginMode==='cloudflare'?'Verwende die E-Mail-Adresse, mit der sich die Person bei Cloudflare Access anmeldet.':loginMode==='local'?'Benutzer melden sich mit der hier hinterlegten E-Mail-Adresse und ihrem lokalen Zugangsschlüssel an.':'Benutzer melden sich mit dem hier hinterlegten ChatGPT-Konto an.');document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');root.innerHTML+=`<div class="access-grid"><section class="admin-card glass"><h3>Gruppe anlegen</h3><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form><h3 style="margin-top:28px">Lernbereiche freigeben</h3><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>${memberEditor(access.groups,access.studentCodes)}${technicalEdition?groupAppearanceEditor(access.groups):''}<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button> <button class="secondary danger-button" type="button" data-delete-member="${i}">Löschen</button>`}</td></tr>`).join('')}</tbody></table></div><p>${loginMode==='cloudflare'?'Gib dieselbe E-Mail-Adresse zusätzlich in Cloudflare Access frei.':loginMode==='local'?'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.':'Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.'}</p></section></div>`;
 mountGroupAppearanceEditor();
 const group=document.querySelector('#access-group');group.onchange=()=>{document.querySelector('#assignment-topics').innerHTML=access.topics.map(t=>`<label class="choice"><input type="checkbox" name="topicIds" value="${esc(t.id)}" ${access.assignments.some(a=>a.group_id===group.value&&a.topic_id===t.id)?'checked':''}>${esc(t.title)}</label>`).join('')};
 const bind=(id,path,method,make)=>{document.querySelector(id).onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;try{await api(path,method,make(new FormData(form)));toast('Gespeichert.');renderAccess()}catch(error){toast(error.message);button.disabled=false}}};
