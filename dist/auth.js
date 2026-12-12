@@ -88,8 +88,8 @@ async function submitServerQuiz(answer,skip=false){
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
 }
-const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht'};
-const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',custom:'Eigene Milo-Dateien'};
+const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht',nature:'Lumio Natur · Original'};
+const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
 const miloImages = {neutral:'Neutral',happy:'Richtige Antwort',bad:'Falsche Antwort'};
 
 async function uploadMiloImage(file){

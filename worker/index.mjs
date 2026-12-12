@@ -16,8 +16,8 @@ function validQuestion(c){
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
 const miloMediaId = /^[a-f0-9-]{36}\.(gif|png)$/;
 function validSiteSettings(settings) {
- return settings && Object.keys(settings).every(key => ['theme','milo','images'].includes(key)) && ['glass','graphite','midnight'].includes(settings.theme) &&
-   ['animated','neutral','custom'].includes(settings.milo) && settings.images &&
+ return settings && Object.keys(settings).every(key => ['theme','milo','images'].includes(key)) && ['glass','graphite','midnight','nature'].includes(settings.theme) &&
+   ['animated','neutral','custom','cat'].includes(settings.milo) && settings.images &&
    typeof settings.images === 'object' && !Array.isArray(settings.images) &&
    Object.entries(settings.images).every(([mood,id]) =>
      ['neutral','happy','bad'].includes(mood) && typeof id === 'string' && miloMediaId.test(id)) &&

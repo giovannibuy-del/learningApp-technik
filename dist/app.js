@@ -19,8 +19,8 @@ function validMiloQuips(quips){
 function valid(s){if(!s||typeof s!=='object')return false;if(s.companion!==undefined&&(!s.companion||!Array.isArray(s.companion.tips)||s.companion.tips.length<1||s.companion.tips.length>30||!s.companion.tips.every(t=>typeof t==='string'&&t.trim().length>0&&t.length<=240)||!validMiloQuips(s.companion.quips)||!Number.isInteger(s.companion.interval)||s.companion.interval<10||s.companion.interval>120))return false;return s.topics!==undefined?Array.isArray(s.topics)&&s.topics.every(t=>validTopic(t))&&Number.isInteger(s.activeTopic)&&s.activeTopic>=0&&s.activeTopic<Math.max(1,s.topics.length):validTopic(s,30)}
 function normalizeSiteSettings(settings){
  return {
-   theme:['glass','graphite','midnight'].includes(settings?.theme)?settings.theme:'glass',
-   milo:['animated','neutral','custom'].includes(settings?.milo)?settings.milo:'animated',
+   theme:['glass','graphite','midnight','nature'].includes(settings?.theme)?settings.theme:'glass',
+   milo:['animated','neutral','custom','cat'].includes(settings?.milo)?settings.milo:'animated',
    images:Object.fromEntries(['neutral','happy','bad'].flatMap(mood=>{
      const id=settings?.images?.[mood];
      return typeof id==='string'&&/^[a-f0-9-]{36}\.(gif|png)$/.test(id)?[[mood,id]]:[];
@@ -57,6 +57,7 @@ function heading(k,title,text,focusId){
 }
 const technicalEdition = document.documentElement?.dataset.edition === 'technik';
 function home(){const done=state.done.length;
+const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
   const paths=state.topics.filter(topic=>topic.course.kind===language.toLowerCase()+'-practice');
   if(!paths.length)return [];
@@ -64,11 +65,11 @@ const training=['HTML','CSS'].flatMap(language=>{
   const solved=paths.reduce((count,topic)=>count+topic.done.length,0);
   return [`${language}-Training · ${solved} von ${total} Fragen gelöst · ${paths.length} Lernpfade`];
 }).join(' | ');
-return `${technicalEdition
+return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
-  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}<section class="hero"><div class="hero-content">${technicalEdition
+  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}<section class="hero"><div class="hero-content">${!natureHome
   ? `<h2>${esc(state.course.title)}</h2><p>${isPractice(state.course)?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.'}</p>`
-  : '<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span><h2>Wissen wächst.<br>Mit deiner Neugier.</h2><p>Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.</p>'}<button class="primary" onclick="openChapter(${resume()})">${done?'Weiterlernen':technicalEdition?'Kurs starten':'Lernreise starten'} <span>↗</span></button><span class="hero-note">${state.course.chapters.length} ${isPractice(state.course)?'Fragen':'Kapitel'} · ca. ${state.course.chapters.reduce((a,c)=>a+(Number(c.minutes)||5),0)} Minuten</span></div>${technicalEdition
+  : '<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span><h2>Wissen wächst.<br>Mit deiner Neugier.</h2><p>Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.</p>'}<button class="primary" onclick="openChapter(${resume()})">${done?'Weiterlernen':natureHome?'Lernreise starten':'Kurs starten'} <span>↗</span></button><span class="hero-note">${state.course.chapters.length} ${isPractice(state.course)?'Fragen':'Kapitel'} · ca. ${state.course.chapters.reduce((a,c)=>a+(Number(c.minutes)||5),0)} Minuten</span></div>${!natureHome
   ? '<div class="signal-flow" aria-hidden="true"><span>Sensor</span><span>Messwert</span><span>HTML</span></div>'
   : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section><div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function quizFields(chapter, answer, language='HTML'){

@@ -49,11 +49,7 @@ if (pi) {
     .replace(/<div class="tip">.*?<\/div>/, '')
     .replace('<footer><span>Mit Neugier wird aus Wissen Verstehen.</span><span>lumio · Lernen in deinem Tempo</span></footer>', '')
     .replace('</main></div>', '</main></div><footer id="learning-footer" hidden></footer>');
-  delete assets['/assets/indian-summer.webp'];
-  delete assets['/assets/kater.webp'];
-  for (const key of Object.keys(assets)) {
-    if (key.startsWith('/assets/milo/')) delete assets[key];
-  }
+
 }
 const output=pi ? path.join(root,'pi/build') : path.join(dir,'server');
 fs.mkdirSync(output,{recursive:true});fs.writeFileSync(path.join(output,'index.js'),createDuels.toString()+'\n'+fs.readFileSync(path.join(root,'worker/index.mjs'),'utf8').replace(/^import .*duels.mjs.*\n/, '')+'\nconst ASSETS='+JSON.stringify(assets)+';\nconst SEED='+JSON.stringify(seed)+';\nconst validateGame = ('+rulesFactory+')().validateConfig;\nexport default createWorker(ASSETS,SEED,validateGame);\n');
