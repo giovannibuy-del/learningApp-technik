@@ -949,3 +949,6 @@ dialog input[readonly] {
 [data-site-theme="tron"] .feedback.wrong {background:#35231e;color:#ffd1b1}
 [data-site-theme="tron"] .milo-hint-target {border-color:var(--amber)}
 [data-site-theme="tron"] .question-step[aria-current="step"] {box-shadow:0 0 9px #54deff60}
+
+#group-appearance-form fieldset {min-width:0;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
+#group-appearance-form legend {padding-inline:5px;font-weight:700}

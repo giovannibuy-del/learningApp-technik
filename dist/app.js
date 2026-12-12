@@ -43,11 +43,20 @@ function normalizeOverview(overview){
    : [...defaultOverviewSlots];
  return {slots,hero:normalizeOverviewHero(overview?.hero),timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
 }
+const appearanceThemes=['glass','graphite','midnight','nature','tron'];
+const appearanceMilos=['animated','neutral','custom','cat'];
 function normalizeSiteSettings(settings){
+ const groups=settings?.groupAppearance;
+ const groupAppearance=Object.fromEntries(Object.entries(groups&&typeof groups==='object'&&!Array.isArray(groups)?groups:{}).flatMap(([id,entry])=>{
+   const theme=appearanceThemes.includes(entry?.theme)?entry.theme:null;
+   const milo=appearanceMilos.includes(entry?.milo)?entry.milo:null;
+   return id&&(theme||milo)?[[id,{...(theme&&{theme}),...(milo&&{milo})}]]:[];
+ }));
  return {
    overview:normalizeOverview(settings?.overview),
-   theme:['glass','graphite','midnight','nature','tron'].includes(settings?.theme)?settings.theme:'glass',
-   milo:['animated','neutral','custom','cat'].includes(settings?.milo)?settings.milo:'animated',
+   groupAppearance,
+   theme:appearanceThemes.includes(settings?.theme)?settings.theme:'glass',
+   milo:appearanceMilos.includes(settings?.milo)?settings.milo:'animated',
    images:Object.fromEntries(['neutral','happy','bad'].flatMap(mood=>{
      const id=settings?.images?.[mood];
      return typeof id==='string'&&/^[a-f0-9-]{36}\.(gif|png)$/.test(id)?[[mood,id]]:[];

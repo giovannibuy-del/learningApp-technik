@@ -32,14 +32,31 @@ function validOverview(overview) {
    && new Set(widgets).size === widgets.length
    && (overview.hero === undefined || validOverviewHero(overview.hero));
 }
+const themeChoices=['glass','graphite','midnight','nature','tron'];
+const miloChoices=['animated','neutral','custom','cat'];
+function validGroupAppearance(groups,images){
+ return groups && typeof groups==='object' && !Array.isArray(groups) && Object.keys(groups).length<=500 &&
+   Object.entries(groups).every(([id,entry])=>text(id,100) && entry && typeof entry==='object' && !Array.isArray(entry)
+     && Object.keys(entry).every(key=>['theme','milo'].includes(key)) && !!(entry.theme||entry.milo)
+     && (entry.theme===undefined||themeChoices.includes(entry.theme))
+     && (entry.milo===undefined||miloChoices.includes(entry.milo))
+     && (entry.milo!=='custom'||typeof images.neutral==='string'));
+}
+function effectiveSiteSettings(settings,user){
+ if(!settings||user.role==='admin')return settings;
+ const {groupAppearance,...defaults}=settings;
+ const appearance=groupAppearance?.[user.group_id];
+ return {...defaults,theme:appearance?.theme??defaults.theme,milo:appearance?.milo??defaults.milo};
+}
 function validSiteSettings(settings) {
- return settings && Object.keys(settings).every(key => ['theme','milo','images','overview'].includes(key)) && ['glass','graphite','midnight','nature','tron'].includes(settings.theme) &&
-   ['animated','neutral','custom','cat'].includes(settings.milo) && settings.images &&
+ return settings && Object.keys(settings).every(key => ['theme','milo','images','overview','groupAppearance'].includes(key)) && themeChoices.includes(settings.theme) &&
+   miloChoices.includes(settings.milo) && settings.images &&
    typeof settings.images === 'object' && !Array.isArray(settings.images) &&
    Object.entries(settings.images).every(([mood,id]) =>
      ['neutral','happy','bad'].includes(mood) && typeof id === 'string' && miloMediaId.test(id)) &&
    (settings.milo !== 'custom' || typeof settings.images.neutral === 'string') &&
-   (settings.overview === undefined || validOverview(settings.overview));
+   (settings.overview === undefined || validOverview(settings.overview)) &&
+   (settings.groupAppearance===undefined || validGroupAppearance(settings.groupAppearance,settings.images));
 }
 function validVideo(video) {
   if (video === undefined) return true;
@@ -122,7 +139,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
    return {students:[...byMember.values()]};
  }
- async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:data.settings,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
@@ -140,7 +157,8 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        const { data } = await dataset(db);
        const hero = data.settings?.overview?.hero;
        const isOverviewImage = hero?.showSignals && hero.image === id;
-       const isMiloImage = data.settings?.milo === 'custom' && Object.values(data.settings.images).includes(id);
+       const appearance = effectiveSiteSettings(data.settings,user);
+       const isMiloImage = appearance?.milo === 'custom' && Object.values(appearance.images).includes(id);
        if (!isOverviewImage && !isMiloImage) fail(404, 'Datei nicht gefunden.');
      }
      return json({ ok: true });
@@ -159,7 +177,16 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);
  const settings = b.settings === undefined ? old.data.settings : b.settings;
+ if (settings && typeof settings === 'object' && settings.groupAppearance === undefined && old.data.settings?.groupAppearance) {
+   settings.groupAppearance = old.data.settings.groupAppearance;
+ }
  if (settings !== undefined && !validSiteSettings(settings)) fail(400, 'Ungültige Seiteneinstellungen.');
+ const groupIds = Object.keys(settings?.groupAppearance ?? {});
+ if (groupIds.length) {
+   const groups = await db.prepare('SELECT id FROM learning_groups').all();
+   const known = new Set(groups.results.map(group => group.id));
+   if (groupIds.some(id => !known.has(id))) fail(400, 'Ungültige Gruppe für Theme oder Milo.');
+ }
  const overviewImage = settings?.overview?.hero?.image;
  if (overviewImage && overviewImage !== old.data.settings?.overview?.hero?.image &&
    (!env.mediaExists || !await env.mediaExists(overviewImage))) fail(400, 'Die Grafik der Startkarte fehlt auf diesem Server.');
