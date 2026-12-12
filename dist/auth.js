@@ -467,8 +467,9 @@ function groupAppearanceEditor(groups){
  const options=(choices,omit)=>Object.entries(choices)
    .filter(([id])=>id!==omit)
    .map(([id,label])=>`<option value="${id}">${label}</option>`).join('');
- return `<section class="admin-card glass">
+ return `<section class="admin-card glass group-appearance-card">
    <h3>Theme und Milo pro Gruppe</h3>
+   <div class="group-appearance-layout">
    <form id="group-appearance-form">
      <label for="appearance-group">Gruppe</label>
      <select id="appearance-group" name="groupId" required><option value="">Gruppe wählen</option>
@@ -489,6 +490,14 @@ function groupAppearanceEditor(groups){
        <button class="primary" type="submit">Gruppendarstellung speichern</button>
      </fieldset>
    </form>
+   <section class="group-preview" aria-label="Vorschau" data-preview-theme="glass">
+     <div><span class="group-preview-label">Vorschau</span>
+       <h4 id="group-preview-theme"></h4><p id="group-preview-milo"></p>
+       <span class="group-preview-pill" aria-hidden="true">Mein Lernpfad ↗</span>
+     </div>
+     <img id="group-preview-image" alt="" width="110" height="110">
+   </section>
+   </div>
  </section>`;
 }
 
@@ -497,11 +506,34 @@ function mountGroupAppearanceEditor(){
  if(!form)return;
  const {groupId,theme,milo}=form.elements;
  const fieldset=form.querySelector('fieldset');
+ const preview=form.parentElement.querySelector('.group-preview');
+ const image=preview.querySelector('img');
+ const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ function showPreview(){
+   const settings=state.settings;
+   const themeId=theme.value||settings.theme;
+   const miloId=milo.value||settings.milo;
+   const custom=miloId==='custom'?settings.images.neutral:null;
+   const neutralStill=miloId==='neutral'||reducedMotion.matches;
+   const fallback='/assets/milo-quiz/neutral-02-augenbrauen.'+(neutralStill?'png':'gif');
+   const source=miloId==='cat'?'/assets/milo/schnurren.'+(reducedMotion.matches?'png':'gif'):
+     custom&&(!reducedMotion.matches||custom.endsWith('.png'))?'/api/media/'+custom:fallback;
+   preview.dataset.previewTheme=themeId;
+   preview.querySelector('#group-preview-theme').textContent=siteThemes[themeId];
+   preview.querySelector('#group-preview-milo').textContent=miloStyles[miloId];
+   if(image.getAttribute('src')!==source){
+     image.onerror=()=>{image.onerror=null;image.src=fallback;};
+     image.src=source;
+   }
+ }
+ theme.onchange=milo.onchange=showPreview;
+ showPreview();
  groupId.onchange=()=>{
    fieldset.disabled=!groupId.value;
    const appearance=state.settings.groupAppearance[groupId.value];
    theme.value=appearance?.theme??'';
    milo.value=appearance?.milo??'';
+   showPreview();
  };
  form.onsubmit=async event=>{
    event.preventDefault();

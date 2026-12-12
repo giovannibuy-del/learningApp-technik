@@ -952,3 +952,45 @@ dialog input[readonly] {
 
 #group-appearance-form fieldset {min-width:0;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
 #group-appearance-form legend {padding-inline:5px;font-weight:700}
+
+.group-appearance-card {grid-column:1/-1}
+.group-appearance-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px}
+.group-preview {
+  --sample-ink:#e5f6fa;
+  --sample-muted:#b9d0dc;
+  --sample-accent:#76e7ca;
+  --sample-button-ink:#082a25;
+  --sample-bg:radial-gradient(ellipse at 92% 18%,#205350,transparent 70%),#11232f;
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(70px,22%,112px);
+  align-items:center;gap:12px;min-height:160px;padding:15px;border:1px solid var(--sample-accent);
+  border-radius:16px;background:var(--sample-bg);color:var(--sample-ink);overflow-wrap:anywhere;
+}
+.group-preview[data-preview-theme="graphite"] {
+  --sample-bg:radial-gradient(ellipse at 92% 18%,#61717d,transparent 75%),#242c34;
+}
+.group-preview[data-preview-theme="midnight"] {
+  --sample-bg:radial-gradient(ellipse at 92% 18%,#3c4a87,transparent 75%),#171f37;
+}
+.group-preview[data-preview-theme="nature"] {
+  --sample-bg:linear-gradient(120deg,#f2f7e0fa,#ebf1d3cc),url('/assets/indian-summer.webp') center/cover;
+  --sample-ink:#263c2c;
+  --sample-muted:#435e37;
+  --sample-accent:#426835;
+  --sample-button-ink:white;
+}
+.group-preview[data-preview-theme="tron"] {
+  --sample-bg:linear-gradient(#53dafe2b 1px,transparent 1px) center/18px 18px,
+    linear-gradient(90deg,#53dafe2b 1px,transparent 1px) center/18px 18px,linear-gradient(115deg,#061622,#0b3449);
+  --sample-accent:#76ecff;
+}
+.group-preview-label {color:var(--sample-muted);font-size:11px;font-weight:700}
+.group-preview h4 {margin:4px 0}
+.group-preview #group-preview-milo {color:var(--sample-muted);margin:0 0 8px}
+.group-preview img {width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.group-preview-pill {
+  display:inline-block;border-radius:999px;padding:5px 8px;background:var(--sample-accent);
+  color:var(--sample-button-ink);font-size:11px;font-weight:700;
+}
+@media(max-width:760px) {
+  .group-appearance-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+}
