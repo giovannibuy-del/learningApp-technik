@@ -15,13 +15,21 @@ function validQuestion(c){
 }
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
 const miloMediaId = /^[a-f0-9-]{36}\.(gif|png)$/;
+function validOverview(overview) {
+ if (!overview || !Array.isArray(overview.slots) || overview.slots.length !== 6
+   || !Number.isInteger(overview.timerMinutes) || overview.timerMinutes < 1 || overview.timerMinutes > 120) return false;
+ const widgets = overview.slots.filter(widget => widget !== null);
+ return widgets.every(widget => ['progress','chapters','checks','clock','timer'].includes(widget))
+   && new Set(widgets).size === widgets.length;
+}
 function validSiteSettings(settings) {
- return settings && Object.keys(settings).every(key => ['theme','milo','images'].includes(key)) && ['glass','graphite','midnight','nature'].includes(settings.theme) &&
+ return settings && Object.keys(settings).every(key => ['theme','milo','images','overview'].includes(key)) && ['glass','graphite','midnight','nature'].includes(settings.theme) &&
    ['animated','neutral','custom','cat'].includes(settings.milo) && settings.images &&
    typeof settings.images === 'object' && !Array.isArray(settings.images) &&
    Object.entries(settings.images).every(([mood,id]) =>
      ['neutral','happy','bad'].includes(mood) && typeof id === 'string' && miloMediaId.test(id)) &&
-   (settings.milo !== 'custom' || typeof settings.images.neutral === 'string');
+   (settings.milo !== 'custom' || typeof settings.images.neutral === 'string') &&
+   (settings.overview === undefined || validOverview(settings.overview));
 }
 function validVideo(video) {
   if (video === undefined) return true;

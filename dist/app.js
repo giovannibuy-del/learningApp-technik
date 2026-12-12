@@ -17,8 +17,25 @@ function validMiloQuips(quips){
      Array.isArray(lines) && lines.length <= 30 && lines.every(line => typeof line === 'string' && line.trim() && line.length <= 240)));
 }
 function valid(s){if(!s||typeof s!=='object')return false;if(s.companion!==undefined&&(!s.companion||!Array.isArray(s.companion.tips)||s.companion.tips.length<1||s.companion.tips.length>30||!s.companion.tips.every(t=>typeof t==='string'&&t.trim().length>0&&t.length<=240)||!validMiloQuips(s.companion.quips)||!Number.isInteger(s.companion.interval)||s.companion.interval<10||s.companion.interval>120))return false;return s.topics!==undefined?Array.isArray(s.topics)&&s.topics.every(t=>validTopic(t))&&Number.isInteger(s.activeTopic)&&s.activeTopic>=0&&s.activeTopic<Math.max(1,s.topics.length):validTopic(s,30)}
+const overviewWidgetNames={
+ progress:'Dein Lernfortschritt',chapters:'Kapitel abgeschlossen',checks:'Wissenschecks gemeistert',
+ clock:'Uhrzeit',timer:'Timer'
+};
+const defaultOverviewSlots=['progress','chapters','checks',null,null,null];
+function normalizeOverview(overview){
+ const used=new Set();
+ const slots=Array.isArray(overview?.slots)&&overview.slots.length===6
+   ? overview.slots.map(id=>{
+       if(!Object.hasOwn(overviewWidgetNames,id)||used.has(id))return null;
+       used.add(id);
+       return id;
+     })
+   : [...defaultOverviewSlots];
+ return {slots,timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
+}
 function normalizeSiteSettings(settings){
  return {
+   overview:normalizeOverview(settings?.overview),
    theme:['glass','graphite','midnight','nature'].includes(settings?.theme)?settings.theme:'glass',
    milo:['animated','neutral','custom','cat'].includes(settings?.milo)?settings.milo:'animated',
    images:Object.fromEntries(['neutral','happy','bad'].flatMap(mood=>{
@@ -50,12 +67,97 @@ function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.
  const unfinished=state.course.chapters.findIndex((_,index)=>!state.done.includes(index));
  return unfinished<0?0:unfinished;
 };
-function navigate(v){if(serverMode&&['admin','access','dashboard','settings'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
+function navigate(v){if(serverMode&&['admin','access','dashboard','settings','overview-editor'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
 function path(){return `<div class="path glass" style="--steps:${state.course.chapters.length}">${state.course.chapters.map((c,i)=>`<button class="step ${state.done.includes(i)?'done':''} ${i===state.current?'current':''}" onclick="openChapter(${i})" ${i===state.current?'aria-current="step"':''}><span class="number">${state.done.includes(i)?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(c.title)}</b><small>${state.done.includes(i)?'Abgeschlossen':i===state.current?'Du bist hier':`${c.minutes||5} Min.`}</small></button>`).join('')}</div>`}
 function heading(k,title,text,focusId){
  return `<div class="intro"><span class="eyebrow">${k}</span><h1${focusId?` id="${esc(focusId)}" tabindex="-1"`:''}>${title}</h1><p>${text}</p></div>`;
 }
 const technicalEdition = document.documentElement?.dataset.edition === 'technik';
+const clockFormat=new Intl.DateTimeFormat('de-CH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+let widgetTicker;
+const widgetTimer={duration:0,remaining:0,endsAt:null,finished:false};
+
+function syncWidgetTimer(){
+ const duration=state.settings.overview.timerMinutes*60_000;
+ if(widgetTimer.duration!==duration){
+   Object.assign(widgetTimer,{duration,remaining:duration,endsAt:null,finished:false});
+ }
+}
+
+function overviewWidgetMarkup(){
+ const {slots}=state.settings.overview;
+ const last=slots.findLastIndex(Boolean);
+ if(last<0)return '';
+ const topic=state.topics[state.activeTopic];
+ const done=topic?.done.length??0;
+ const total=topic?.course.chapters.length??0;
+ const widgets={
+   progress: ['◷',`${total?percent():0} <small>%</small>`,overviewWidgetNames.progress],
+   chapters: ['✓',`${done} <small>/ ${total}</small>`,topic&&isPractice(topic.course)?'Fragen gelöst':overviewWidgetNames.chapters],
+   checks: ['✧',done,overviewWidgetNames.checks],
+   clock: ['◷','<time id="overview-clock"></time>',overviewWidgetNames.clock],
+   timer: ['◴','<span id="overview-timer" role="timer"></span>',overviewWidgetNames.timer]
+ };
+ return `<section class="stats overview-widgets" aria-label="Übersichts-Widgets">${slots.slice(0,last+1).map((id,index)=>{
+   if(!id)return '<div class="overview-slot-empty" aria-hidden="true"></div>';
+   const [icon,value,label]=widgets[id];
+   return `<article class="stat glass overview-widget" data-overview-slot="${index+1}" data-widget="${id}">
+     <span class="stat-icon" aria-hidden="true">${icon}</span><div class="overview-widget-text"><strong>${value}</strong><p>${label}</p>
+     ${id==='timer'?'<div class="overview-timer-actions"><button type="button" class="secondary" id="overview-timer-toggle" onclick="toggleOverviewTimer()">Start</button><button type="button" class="secondary" onclick="resetOverviewTimer()">Zurücksetzen</button></div><p id="overview-timer-status" role="status"></p>':''}
+     </div></article>`;
+ }).join('')}</section>`;
+}
+
+function updateOverviewWidgets(){
+ const clock=document.querySelector('#overview-clock');
+ if(clock){
+   const now=new Date();
+   clock.textContent=clockFormat.format(now);
+   clock.dateTime=now.toISOString();
+ }
+ const display=document.querySelector('#overview-timer');
+ if(!display)return;
+ syncWidgetTimer();
+ if(widgetTimer.endsAt!==null){
+   widgetTimer.remaining=Math.max(0,widgetTimer.endsAt-Date.now());
+   if(widgetTimer.remaining===0){widgetTimer.endsAt=null;widgetTimer.finished=true;}
+ }
+ const seconds=Math.ceil(widgetTimer.remaining/1000);
+ display.textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+ const toggle=document.querySelector('#overview-timer-toggle');
+ const action=widgetTimer.endsAt!==null?'Pause':widgetTimer.finished?'Neu starten':widgetTimer.remaining<widgetTimer.duration?'Fortsetzen':'Start';
+ if(toggle.textContent!==action)toggle.textContent=action;
+ const status=document.querySelector('#overview-timer-status');
+ const message=widgetTimer.finished?'Zeit abgelaufen.':'';
+ if(status.textContent!==message)status.textContent=message;
+}
+
+function mountOverviewWidgets(){
+ if(!technicalEdition||view!=='home'||!state.settings.overview.slots.some(id=>id==='clock'||id==='timer'))return;
+ updateOverviewWidgets();
+ widgetTicker=setInterval(updateOverviewWidgets,250);
+}
+
+function toggleOverviewTimer(){
+ syncWidgetTimer();
+ if(widgetTimer.endsAt!==null){
+   widgetTimer.remaining=Math.max(0,widgetTimer.endsAt-Date.now());
+   widgetTimer.endsAt=null;
+   widgetTimer.finished=widgetTimer.remaining===0;
+ }else{
+   if(!widgetTimer.remaining)widgetTimer.remaining=widgetTimer.duration;
+   widgetTimer.endsAt=Date.now()+widgetTimer.remaining;
+   widgetTimer.finished=false;
+ }
+ updateOverviewWidgets();
+}
+
+function resetOverviewTimer(){
+ syncWidgetTimer();
+ Object.assign(widgetTimer,{remaining:widgetTimer.duration,endsAt:null,finished:false});
+ updateOverviewWidgets();
+}
+
 function home(){const done=state.done.length;
 const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
@@ -71,7 +173,7 @@ return `${!natureHome
   ? `<h2>${esc(state.course.title)}</h2><p>${isPractice(state.course)?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.'}</p>`
   : '<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span><h2>Wissen wächst.<br>Mit deiner Neugier.</h2><p>Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.</p>'}<button class="primary" onclick="openChapter(${resume()})">${done?'Weiterlernen':natureHome?'Lernreise starten':'Kurs starten'} <span>↗</span></button><span class="hero-note">${state.course.chapters.length} ${isPractice(state.course)?'Fragen':'Kapitel'} · ca. ${state.course.chapters.reduce((a,c)=>a+(Number(c.minutes)||5),0)} Minuten</span></div>${!natureHome
   ? '<div class="signal-flow" aria-hidden="true"><span>Sensor</span><span>Messwert</span><span>HTML</span></div>'
-  : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section><div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section>${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function quizFields(chapter, answer, language='HTML'){
  if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden ${language}-Teil eingeben</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
@@ -619,8 +721,10 @@ function mountEditorForm(form) {
 function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
+if(widgetTicker!==undefined){clearInterval(widgetTicker);widgetTicker=undefined;}
 if(technicalEdition)document.documentElement.dataset.siteTheme=state.settings.theme;
 renderLearningFooter();
+if(view==='overview-editor'&&typeof renderOverviewEditor==='function'){renderOverviewEditor();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='settings'&&typeof renderSiteSettings==='function'){renderSiteSettings();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(technicalEdition){
  const count=state.topics.reduce((n,topic)=>n+Object.values(topic.practice??{}).filter(needsPractice).length,0);
@@ -637,7 +741,9 @@ if(!state.topics.length){
  document.querySelector('#content').innerHTML=create
    ? heading('INHALTE VERWALTEN','Keine Oberbegriffe vorhanden.','Lege einen Oberbegriff an, um wieder Beiträge zu erstellen.')
       +`<section class="admin-card glass">${newTopicForm()}</section>`
-   : heading('DEIN LERNRAUM','Keine Lernbereiche verfügbar.',canEdit?'Unter «Inhalte verwalten» kannst du einen Oberbegriff anlegen.':'Dein Admin kann deiner Gruppe Oberbegriffe zuordnen.');
+   : heading('DEIN LERNRAUM','Keine Lernbereiche verfügbar.',canEdit?'Unter «Inhalte verwalten» kannst du einen Oberbegriff anlegen.':'Dein Admin kann deiner Gruppe Oberbegriffe zuordnen.')
+     +(view==='home'&&technicalEdition?overviewWidgetMarkup():'');
+ mountOverviewWidgets();
  document.querySelector('#breadcrumb').textContent=create?'Inhalte verwalten':'Übersicht';
  document.querySelector('.nav small').textContent='0';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
@@ -645,6 +751,7 @@ if(!state.topics.length){
  if(typeof syncMiloTask==='function')syncMiloTask();
  return;
 }document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
+mountOverviewWidgets();
 document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 document.querySelectorAll('[data-show-solution]').forEach(button=>{button.onclick=showLessonSolution});
 if(typeof learningGames!=='undefined'){

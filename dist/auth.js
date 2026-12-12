@@ -18,6 +18,11 @@ if(role==='admin'){const btn=document.createElement('button');btn.className='nav
    settings.innerHTML='<span aria-hidden="true">◉</span> Seiteneinstellungen';
    settings.setAttribute('aria-label','Seiteneinstellungen');
    settings.onclick=()=>navigate('settings');adminNav.after(settings);
+   const overview=document.createElement('button');
+   overview.className='nav';overview.dataset.view='overview-editor';overview.type='button';
+   overview.innerHTML='<span aria-hidden="true">▦</span> Übersicht bearbeiten';
+   overview.setAttribute('aria-label','Übersicht bearbeiten');
+   overview.onclick=()=>navigate('overview-editor');adminNav.before(overview);
  }
 }
 if(loginMode==='student'){
@@ -145,7 +150,7 @@ function renderSiteSettings(){
    if(button.disabled)return;
    button.disabled=true;
    const fields=new FormData(form);
-   const next={theme:fields.get('theme'),milo:fields.get('milo'),images:{...settings.images}};
+   const next={...settings,theme:fields.get('theme'),milo:fields.get('milo'),images:{...settings.images}};
    const status=form.querySelector('#site-settings-status');
    try{
      if(next.milo==='custom')for(const mood of Object.keys(miloImages)){
@@ -165,6 +170,95 @@ function renderSiteSettings(){
      }
    }catch(error){status.textContent=error.message;}
    finally{button.disabled=false;}
+ };
+}
+
+function renderOverviewEditor(){
+ const root=document.querySelector('#content');
+ const overview=state.settings.overview;
+ const slots=[...overview.slots];
+ document.querySelector('#breadcrumb').textContent='Übersicht bearbeiten';
+ document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='overview-editor'));
+ root.innerHTML=heading('ADMINISTRATION','Übersicht bearbeiten','Platziere Widgets in sechs Slots. Die gespeicherte Anordnung gilt für alle Konten.')+`
+   <form id="overview-editor-form" class="admin-card glass">
+     <div class="overview-editor-slots" aria-label="Widget-Slots"></div>
+     <p>Zum Verschieben ziehst du den Slot-Titel oder verwendest die Pfeiltasten-Schaltflächen. Leere Slots kannst du mit einem Widget belegen.</p>
+     <label for="overview-timer-minutes">Standarddauer des Timers (Minuten)</label>
+     <input id="overview-timer-minutes" name="timerMinutes" type="number" min="1" max="120" step="1" required value="${overview.timerMinutes}">
+     <p>Jede Person startet, pausiert und stoppt ihren eigenen Timer.</p>
+     <button type="submit" class="primary">Übersicht speichern</button>
+     <button type="button" class="secondary" onclick="navigate('home')">Übersicht ansehen ↗</button>
+   </form>`;
+ const form=root.querySelector('form');
+ const grid=form.querySelector('.overview-editor-slots');
+ const options=Object.entries(overviewWidgetNames);
+ function draw(focus){
+   grid.innerHTML=slots.map((id,index)=>`<section class="overview-editor-slot" data-slot="${index}">
+     <label for="overview-widget-${index}" draggable="true" data-drag-from="${index}">Slot ${index+1}</label>
+     <select id="overview-widget-${index}" data-select-slot="${index}">
+       <option value="">Leer</option>
+       ${options.map(([widget,label])=>`<option value="${widget}" ${id===widget?'selected':''}>${label}</option>`).join('')}
+     </select>
+     <div class="overview-slot-actions">
+       <button type="button" class="secondary" data-move="-1" aria-label="Slot ${index+1} nach vorne verschieben" ${index===0?'disabled':''}>←</button>
+       <button type="button" class="secondary" data-move="1" aria-label="Slot ${index+1} nach hinten verschieben" ${index===slots.length-1?'disabled':''}>→</button>
+     </div>
+   </section>`).join('');
+   if(focus!==undefined)grid.querySelector('#overview-widget-'+focus).focus();
+ }
+ function swap(from,to){
+   if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=slots.length||to>=slots.length||from===to)return;
+   [slots[from],slots[to]]=[slots[to],slots[from]];
+   draw(to);
+ }
+ draw();
+ grid.onchange=event=>{
+   const index=Number(event.target.dataset.selectSlot);
+   if(!Number.isInteger(index))return;
+   const id=event.target.value||null;
+   const existing=id?slots.indexOf(id):-1;
+   if(existing>=0&&existing!==index)slots[existing]=slots[index];
+   slots[index]=id;
+   draw(index);
+ };
+ grid.onclick=event=>{
+   const button=event.target.closest('[data-move]');
+   if(!button)return;
+   const index=Number(button.closest('[data-slot]').dataset.slot);
+   swap(index,index+Number(button.dataset.move));
+ };
+ let dragged=null;
+ grid.ondragstart=event=>{
+   const title=event.target.closest('[data-drag-from]');
+   if(!title)return;
+   dragged=Number(title.dataset.dragFrom);
+   event.dataTransfer.setData('text/plain',String(dragged));
+   event.dataTransfer.effectAllowed='move';
+ };
+ grid.ondragover=event=>{
+   if(dragged!==null&&event.target.closest('[data-slot]')){
+     event.preventDefault();event.dataTransfer.dropEffect='move';
+   }
+ };
+ grid.ondragend=()=>{dragged=null;};
+ grid.ondrop=event=>{
+   const target=event.target.closest('[data-slot]');
+   if(dragged===null||!target)return;
+   event.preventDefault();
+   swap(dragged,Number(target.dataset.slot));
+   dragged=null;
+ };
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const button=form.querySelector('button[type=submit]');
+   if(button.disabled)return;
+   button.disabled=true;
+   const previous=state.settings;
+   state.settings={...previous,overview:{slots:[...slots],timerMinutes:Number(form.elements.timerMinutes.value)}};
+   try{
+     await save();
+     if(!storageOK)state.settings=previous;
+   }finally{button.disabled=false;}
  };
 }
 

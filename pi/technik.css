@@ -832,3 +832,28 @@ dialog input[readonly] {
   :root[data-site-theme="nature"] { --glass-tint:#f0f6de; }
   [data-site-theme="nature"] main { background:#f1f6e2; }
 }
+
+.overview-widgets, .overview-editor-slots {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:var(--workspace-gap);
+  align-items:stretch;
+}
+.overview-widget {display:flex;align-items:flex-start;min-width:0}
+.overview-widget .stat-icon {flex:none}
+.overview-widget-text {min-width:0;overflow-wrap:anywhere}
+.overview-timer-actions, .overview-slot-actions {display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.overview-timer-actions .secondary, .overview-slot-actions .secondary {padding:5px 8px;font-size:11px}
+#overview-timer-status:empty {display:none}
+#overview-timer, #overview-clock {font-variant-numeric:tabular-nums}
+.overview-editor-slot {min-width:0;background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:10px}
+.overview-editor-slot > label {cursor:grab;margin-top:0}
+#overview-editor-form input[type=number] {max-width:12rem}
+
+@media(max-width:900px) {
+  .overview-widgets, .overview-editor-slots {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px) {
+  .overview-widgets, .overview-editor-slots {grid-template-columns:minmax(0,1fr)}
+  .overview-slot-empty {display:none}
+}
