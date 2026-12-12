@@ -874,3 +874,10 @@ dialog input[readonly] {
 @media(max-width:480px) {
  .overview-hero-signals {grid-template-columns:minmax(0,1fr);gap:0}
 }
+
+.overview-hero-image {
+  display:block;width:100%;max-height:230px;min-width:0;object-fit:contain;border-radius:12px;
+}
+.overview-hero-preview {display:block;max-width:min(100%,210px);max-height:120px;object-fit:contain;border-radius:8px}
+#hero-image {max-width:100%}
+#hero-upload-status:empty {display:none}

@@ -8,9 +8,10 @@ const formats = {
   mp4: { mime: 'video/mp4', limit: 95_000_000, valid: bytes => bytes.toString('ascii', 4, 8) === 'ftyp' },
   webm: { mime: 'video/webm', limit: 95_000_000, valid: bytes => bytes.readUInt32BE(0) === 0x1a45dfa3 },
   gif: { mime: 'image/gif', limit: 5_000_000, valid: bytes => /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6)) },
+  jpg: { mime: 'image/jpeg', limit: 5_000_000, valid: bytes => bytes.subarray(0, 3).toString('hex') === 'ffd8ff' },
   png: { mime: 'image/png', limit: 5_000_000, valid: bytes => bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' }
 };
-const filePattern = /^[a-f0-9-]{36}\.(mp4|webm|gif|png)$/;
+const filePattern = /^[a-f0-9-]{36}\.(mp4|webm|gif|png|jpg)$/;
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 
 function reply(response, status, data, extra) {
@@ -44,7 +45,7 @@ export function createLessonMedia(directory) {
   async function upload(request, response, url) {
     if (request.headers.origin !== url.origin) return reply(response, 403, { error: 'Ungültiger Ursprung.' });
     const extension = Object.keys(formats).find(key => formats[key].mime === request.headers['content-type']);
-    if (!extension) return reply(response, 415, { error: 'Wähle eine MP4-, WebM-, GIF- oder PNG-Datei.' });
+    if (!extension) return reply(response, 415, { error: 'Wähle eine MP4-, WebM-, GIF-, PNG- oder JPEG-Datei.' });
     const { limit, valid } = formats[extension];
     const field = request.headers['content-length'];
     const length = field === undefined ? null : Number(field);

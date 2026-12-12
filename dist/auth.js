@@ -97,13 +97,15 @@ const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mi
 const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
 const miloImages = {neutral:'Neutral',happy:'Richtige Antwort',bad:'Falsche Antwort'};
 
-async function uploadMiloImage(file){
+async function uploadSiteImage(file,allowJpeg=false){
  const extension=file.name.split('.').at(-1).toLowerCase();
- if(!['gif','png'].includes(extension))throw new Error('Wähle eine GIF- oder PNG-Datei.');
- if(file.size>5_000_000)throw new Error('Eine Milo-Datei darf höchstens 5 MB gross sein.');
- const response=await fetch('/api/media',{method:'POST',headers:{'Content-Type':'image/'+extension},body:file});
+ const mime=extension==='gif'?'image/gif':extension==='png'?'image/png':
+   allowJpeg&&['jpg','jpeg'].includes(extension)?'image/jpeg':null;
+ if(!mime)throw new Error(allowJpeg?'Wähle eine PNG-, JPG- oder GIF-Datei.':'Wähle eine GIF- oder PNG-Datei.');
+ if(file.size>5_000_000)throw new Error('Die Grafik darf höchstens 5 MB gross sein.');
+ const response=await fetch('/api/media',{method:'POST',headers:{'Content-Type':mime},body:file});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(data.error||'Die Milo-Datei konnte nicht hochgeladen werden.');
+ if(!response.ok)throw new Error(data.error||'Die Grafik konnte nicht hochgeladen werden.');
  return data.id;
 }
 
@@ -157,7 +159,7 @@ function renderSiteSettings(){
        const file=fields.get(mood);
        if(file?.name){
          status.textContent='Milo-Datei wird hochgeladen …';
-         next.images[mood]=await uploadMiloImage(file);
+         next.images[mood]=await uploadSiteImage(file);
        }else if(fields.has('remove-'+mood))delete next.images[mood];
      }
      const previous=state.settings;
@@ -191,6 +193,14 @@ function renderOverviewEditor(){
        <label for="hero-button">Text der Schaltfläche</label>
        <input id="hero-button" name="heroButton" value="${esc(overview.hero.button)}" placeholder="Kurs starten oder Weiterlernen" maxlength="40">
        <label class="choice"><input name="showSignals" type="checkbox" ${overview.hero.showSignals?'checked':''}> Grafik und Beschriftungen rechts anzeigen</label>
+       <label for="hero-image">Eigene Grafik für die Startkarte</label>
+       <input id="hero-image" name="heroImage" type="file" accept="image/png,image/jpeg,image/gif,.png,.jpg,.jpeg,.gif">
+       <p>PNG, JPG oder GIF bis 5 MB. Die Grafik ersetzt die Standardgrafik rechts.</p>
+       ${overview.hero.image?`<img class="overview-hero-preview" src="/api/media/${overview.hero.image}" alt="${esc(overview.hero.imageAlt)}">
+         <label class="choice"><input name="removeHeroImage" type="checkbox"> Eigene Grafik entfernen</label>`:''}
+       <label for="hero-image-alt">Bildbeschreibung (optional)</label>
+       <input id="hero-image-alt" name="heroImageAlt" value="${esc(overview.hero.imageAlt)}" maxlength="160">
+       <p id="hero-upload-status" role="status"></p>
        <div class="overview-hero-signals">
          ${defaultHeroSignals.map((label,index)=>`<div>
            <label for="hero-signal-${index}">Beschriftung ${index+1}</label>
@@ -208,6 +218,9 @@ function renderOverviewEditor(){
      <button type="button" class="secondary" onclick="navigate('home')">Übersicht ansehen ↗</button>
    </form>`;
  const form=root.querySelector('form');
+ form.elements.heroImage.onchange=()=>{
+   if(form.elements.heroImage.files.length)form.elements.showSignals.checked=true;
+ };
  const grid=form.querySelector('.overview-editor-slots');
  const options=Object.entries(overviewWidgetNames);
  function draw(focus){
@@ -273,15 +286,29 @@ function renderOverviewEditor(){
    button.disabled=true;
    const previous=state.settings;
    const fields=new FormData(form);
-   const hero=normalizeOverviewHero({
-     title:fields.get('heroTitle'),description:fields.get('heroDescription'),button:fields.get('heroButton'),
-     signals:defaultHeroSignals.map((_,index)=>fields.get('heroSignal'+index)),showSignals:fields.has('showSignals')
-   });
-   state.settings={...previous,overview:{slots:[...slots],timerMinutes:Number(fields.get('timerMinutes')),hero}};
+   const status=form.querySelector('#hero-upload-status');
    try{
+     const file=fields.get('heroImage');
+     let image=fields.has('removeHeroImage')?null:overview.hero.image;
+     if(file?.name){
+       status.textContent='Grafik wird hochgeladen …';
+       image=await uploadSiteImage(file,true);
+     }
+     if(!form.isConnected)return;
+     const hero=normalizeOverviewHero({
+       title:fields.get('heroTitle'),description:fields.get('heroDescription'),button:fields.get('heroButton'),
+       signals:defaultHeroSignals.map((_,index)=>fields.get('heroSignal'+index)),showSignals:fields.has('showSignals'),
+       image,imageAlt:fields.get('heroImageAlt')
+     });
+     state.settings={...previous,overview:{slots:[...slots],timerMinutes:Number(fields.get('timerMinutes')),hero}};
+     status.textContent='Übersicht wird gespeichert …';
      await save();
-     if(!storageOK)state.settings=previous;
-   }finally{button.disabled=false;}
+     if(!storageOK){
+       state.settings=previous;
+       status.textContent='Speichern fehlgeschlagen.';
+     }
+   }catch(error){status.textContent=error.message;}
+   finally{button.disabled=false;}
  };
 }
 

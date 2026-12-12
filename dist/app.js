@@ -27,6 +27,8 @@ function normalizeOverviewHero(hero){
  return {
    title:limit(hero?.title,100),description:limit(hero?.description,300),button:limit(hero?.button,40),
    signals:Array.from({length:3},(_,index)=>limit(hero?.signals?.[index],45)),
+   image:typeof hero?.image==='string'&&/^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(hero.image)?hero.image:null,
+   imageAlt:limit(hero?.imageAlt,160),
    showSignals:hero?.showSignals!==false
  };
 }
@@ -171,18 +173,21 @@ function overviewHeroMarkup(natureHome){
  const course=state.course;
  const hero=technicalEdition?state.settings.overview.hero:normalizeOverviewHero();
  const hasCustomSignals=hero.signals.some(Boolean);
+ const showImage=hero.showSignals&&hero.image;
  const signalFlow=hero.showSignals&&(!natureHome||hasCustomSignals);
  const title=hero.title?esc(hero.title):natureHome?'Wissen wächst.<br>Mit deiner Neugier.':esc(course.title);
  const description=hero.description?esc(hero.description):natureHome
    ? 'Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.'
    : isPractice(course)?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.';
  const button=hero.button||(state.done.length?'Weiterlernen':natureHome?'Lernreise starten':'Kurs starten');
- return `<section class="hero ${signalFlow?'hero-with-signals':'hero-without-signals'}"><div class="hero-content">
+ return `<section class="hero ${showImage||signalFlow?'hero-with-signals':'hero-without-signals'}"><div class="hero-content">
     ${natureHome?'<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span>':''}
     <h2>${title}</h2><p>${description}</p>
     <button class="primary" onclick="openChapter(${resume()})">${esc(button)} <span>↗</span></button>
     <span class="hero-note">${course.chapters.length} ${isPractice(course)?'Fragen':'Kapitel'} · ca. ${course.chapters.reduce((sum,chapter)=>sum+(Number(chapter.minutes)||5),0)} Minuten</span>
-  </div>${signalFlow
+  </div>${showImage
+    ? `<img class="overview-hero-image" src="/api/media/${hero.image}" alt="${esc(hero.imageAlt)}">`
+    : signalFlow
     ? `<div class="signal-flow">${hero.signals.map((label,index)=>`<span>${esc(label||defaultHeroSignals[index])}</span>`).join('')}</div>`
     : natureHome&&hero.showSignals?'<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>':''}</section>`;
 }

@@ -15,11 +15,14 @@ function validQuestion(c){
 }
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
 const miloMediaId = /^[a-f0-9-]{36}\.(gif|png)$/;
+const overviewImageId = /^[a-f0-9-]{36}\.(gif|png|jpg)$/;
 function validOverviewHero(hero) {
  const within=(value,max)=>typeof value==='string'&&value.length<=max;
  return hero && within(hero.title,100) && within(hero.description,300) && within(hero.button,40)
    && typeof hero.showSignals==='boolean' && Array.isArray(hero.signals)
-   && hero.signals.length===3 && hero.signals.every(label=>within(label,45));
+   && hero.signals.length===3 && hero.signals.every(label=>within(label,45))
+   && (hero.image === undefined || hero.image === null || (typeof hero.image === 'string' && overviewImageId.test(hero.image)))
+   && (hero.imageAlt === undefined || within(hero.imageAlt,160));
 }
 function validOverview(overview) {
  if (!overview || !Array.isArray(overview.slots) || overview.slots.length !== 6
@@ -132,10 +135,13 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      requireAdmin();
      return json({ ok: true });
    }
-   if (miloMediaId.test(id)) {
+   if (overviewImageId.test(id)) {
      if (!isAdmin) {
        const { data } = await dataset(db);
-       if (data.settings?.milo !== 'custom' || !Object.values(data.settings.images).includes(id)) fail(404, 'Datei nicht gefunden.');
+       const hero = data.settings?.overview?.hero;
+       const isOverviewImage = hero?.showSignals && hero.image === id;
+       const isMiloImage = data.settings?.milo === 'custom' && Object.values(data.settings.images).includes(id);
+       if (!isOverviewImage && !isMiloImage) fail(404, 'Datei nicht gefunden.');
      }
      return json({ ok: true });
    }
@@ -154,6 +160,9 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);
  const settings = b.settings === undefined ? old.data.settings : b.settings;
  if (settings !== undefined && !validSiteSettings(settings)) fail(400, 'Ungültige Seiteneinstellungen.');
+ const overviewImage = settings?.overview?.hero?.image;
+ if (overviewImage && overviewImage !== old.data.settings?.overview?.hero?.image &&
+   (!env.mediaExists || !await env.mediaExists(overviewImage))) fail(400, 'Die Grafik der Startkarte fehlt auf diesem Server.');
  const previousImages = Object.values(old.data.settings?.images ?? {});
  for (const id of Object.values(settings?.images ?? {})) {
    if (!previousImages.includes(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Milo-Datei fehlt auf diesem Server.');
