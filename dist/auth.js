@@ -75,6 +75,7 @@ async function submitServerQuiz(answer,skip=false){
    }
    const launched=!skip&&current?.id===topic.id&&games?.autoStart(complete,current);
    render();
+   if(!skip&&typeof reactMilo==='function')reactMilo(result.topics.find(item=>item.id===topic.id)?.practice?.[chapter]?.last,topic.id,chapter);
    window.scrollTo(0,launched?0:y);
    if(launched)focusQuestion();
  }catch(error){toast(error.message)}

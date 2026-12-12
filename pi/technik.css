@@ -689,3 +689,19 @@ dialog input[readonly] {
 .milo-text-row input {min-width:0;margin:0}
 .milo-text-row button {padding:7px 9px}
 .milo-editor [data-add-milo] {margin-block:5px 9px}
+
+.cat-button:has(.milo-quiz-animation) {width:108px;height:98px}
+.cat-button .milo-quiz-animation {
+  width:100%;height:calc(100% - 12px);right:0;bottom:10px;object-fit:contain;animation:none;
+}
+.cat-button:has(.milo-quiz-animation) .cat-name {
+  right:50%;bottom:0;transform:translateX(50%);white-space:nowrap;padding:2px 5px;
+}
+.milo-hint-button {
+  pointer-events:auto;font:600 11px/1.25 var(--mono);margin-bottom:2px;padding:5px 8px;
+}
+.question-hint.milo-hint-target {border-color:var(--accent)}
+@media(max-width:760px) {
+  .cat-button:has(.milo-quiz-animation) {width:78px;height:74px}
+  .cat-button:has(.milo-quiz-animation) .cat-name {font-size:8px}
+}
