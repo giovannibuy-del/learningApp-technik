@@ -1,6 +1,8 @@
 :root {
   color-scheme: dark;
   --workspace-width: 860px;
+  --milo-size: 216px;
+  --milo-height: 196px;
   --workspace-gap: 12px;
   --workspace-card-padding: clamp(13px, 2.2vw, 24px);
   --ink: #e2edf3;
@@ -262,8 +264,11 @@ body > .companion {
   border-radius: 16px;
 }
 
-.cat-button:has(.resistor-milo) { width: 108px; height: 98px; }
-.cat-button:has(.resistor-milo) .cat-name {
+.cat-button:has(:is(.resistor-milo, .milo-quiz-animation)) {
+  width: var(--milo-size);
+  height: var(--milo-height);
+}
+.cat-button:has(:is(.resistor-milo, .milo-quiz-animation)) .cat-name {
   right: 50%;
   transform: translateX(50%);
   white-space: nowrap;
@@ -307,8 +312,7 @@ body > .companion {
 
 @media (max-width: 760px) {
   body > .companion { right: max(8px, env(safe-area-inset-right)); }
-  .cat-button:has(.resistor-milo) { width: 78px; height: 74px; }
-  .cat-button:has(.resistor-milo) .cat-name { font-size: 8px; }
+  :root { --milo-size: 156px; --milo-height: 148px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -424,7 +428,7 @@ main > header .breadcrumb {
 }
 main > header .header-actions { flex: 0 0 auto; }
 
-#content { padding-bottom: 25px; }
+#content { padding-bottom: var(--milo-height); }
 
 .intro {
   display: block;
@@ -690,18 +694,10 @@ dialog input[readonly] {
 .milo-text-row button {padding:7px 9px}
 .milo-editor [data-add-milo] {margin-block:5px 9px}
 
-.cat-button:has(.milo-quiz-animation) {width:108px;height:98px}
 .cat-button .milo-quiz-animation {
   width:100%;height:calc(100% - 12px);right:0;bottom:10px;object-fit:contain;animation:none;
-}
-.cat-button:has(.milo-quiz-animation) .cat-name {
-  right:50%;bottom:0;transform:translateX(50%);white-space:nowrap;padding:2px 5px;
 }
 .milo-hint-button {
   pointer-events:auto;font:600 11px/1.25 var(--mono);margin-bottom:2px;padding:5px 8px;
 }
 .question-hint.milo-hint-target {border-color:var(--accent)}
-@media(max-width:760px) {
-  .cat-button:has(.milo-quiz-animation) {width:78px;height:74px}
-  .cat-button:has(.milo-quiz-animation) .cat-name {font-size:8px}
-}
