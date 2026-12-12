@@ -857,3 +857,20 @@ dialog input[readonly] {
   .overview-widgets, .overview-editor-slots {grid-template-columns:minmax(0,1fr)}
   .overview-slot-empty {display:none}
 }
+
+.hero-without-signals {grid-template-columns:minmax(0,1fr)}
+.hero h2, .hero p, .signal-flow span {overflow-wrap:anywhere}
+.hero p {white-space:pre-line}
+.overview-hero-fields {min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:16px}
+.overview-hero-fields legend {font-weight:700;padding-inline:6px}
+.overview-hero-fields textarea {min-height:70px}
+.overview-hero-signals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.overview-hero-fields .choice input[type=checkbox] {width:auto}
+[data-site-theme="nature"] .hero-with-signals {display:grid}
+[data-site-theme="nature"] .hero-with-signals .hero-content {max-width:none}
+[data-site-theme="nature"] .hero-with-signals .signal-flow span {
+  background:var(--surface);color:var(--ink);border-color:var(--line);
+}
+@media(max-width:480px) {
+ .overview-hero-signals {grid-template-columns:minmax(0,1fr);gap:0}
+}

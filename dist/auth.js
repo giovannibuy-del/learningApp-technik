@@ -179,8 +179,26 @@ function renderOverviewEditor(){
  const slots=[...overview.slots];
  document.querySelector('#breadcrumb').textContent='Übersicht bearbeiten';
  document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='overview-editor'));
- root.innerHTML=heading('ADMINISTRATION','Übersicht bearbeiten','Platziere Widgets in sechs Slots. Die gespeicherte Anordnung gilt für alle Konten.')+`
+ root.innerHTML=heading('ADMINISTRATION','Übersicht bearbeiten','Passe die Startkarte an und ordne die Widgets an. Die gespeicherte Übersicht gilt für alle Konten.')+`
    <form id="overview-editor-form" class="admin-card glass">
+     <fieldset class="overview-hero-fields">
+       <legend>Startkarte</legend>
+       <p>Leere Felder verwenden den Standard des gewählten Themes oder den aktuellen Lernpfad.</p>
+       <label for="hero-title">Titel</label>
+       <input id="hero-title" name="heroTitle" value="${esc(overview.hero.title)}" placeholder="Standardtitel verwenden" maxlength="100">
+       <label for="hero-description">Beschreibung</label>
+       <textarea id="hero-description" name="heroDescription" rows="3" maxlength="300">${esc(overview.hero.description)}</textarea>
+       <label for="hero-button">Text der Schaltfläche</label>
+       <input id="hero-button" name="heroButton" value="${esc(overview.hero.button)}" placeholder="Kurs starten oder Weiterlernen" maxlength="40">
+       <label class="choice"><input name="showSignals" type="checkbox" ${overview.hero.showSignals?'checked':''}> Grafik und Beschriftungen rechts anzeigen</label>
+       <div class="overview-hero-signals">
+         ${defaultHeroSignals.map((label,index)=>`<div>
+           <label for="hero-signal-${index}">Beschriftung ${index+1}</label>
+           <input id="hero-signal-${index}" name="heroSignal${index}" value="${esc(overview.hero.signals[index])}" placeholder="${label}" maxlength="45">
+         </div>`).join('')}
+       </div>
+     </fieldset>
+     <h2>Widgets</h2>
      <div class="overview-editor-slots" aria-label="Widget-Slots"></div>
      <p>Zum Verschieben ziehst du den Slot-Titel oder verwendest die Pfeiltasten-Schaltflächen. Leere Slots kannst du mit einem Widget belegen.</p>
      <label for="overview-timer-minutes">Standarddauer des Timers (Minuten)</label>
@@ -254,7 +272,12 @@ function renderOverviewEditor(){
    if(button.disabled)return;
    button.disabled=true;
    const previous=state.settings;
-   state.settings={...previous,overview:{slots:[...slots],timerMinutes:Number(form.elements.timerMinutes.value)}};
+   const fields=new FormData(form);
+   const hero=normalizeOverviewHero({
+     title:fields.get('heroTitle'),description:fields.get('heroDescription'),button:fields.get('heroButton'),
+     signals:defaultHeroSignals.map((_,index)=>fields.get('heroSignal'+index)),showSignals:fields.has('showSignals')
+   });
+   state.settings={...previous,overview:{slots:[...slots],timerMinutes:Number(fields.get('timerMinutes')),hero}};
    try{
      await save();
      if(!storageOK)state.settings=previous;

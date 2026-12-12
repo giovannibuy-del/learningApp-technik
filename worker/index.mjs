@@ -15,12 +15,19 @@ function validQuestion(c){
 }
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
 const miloMediaId = /^[a-f0-9-]{36}\.(gif|png)$/;
+function validOverviewHero(hero) {
+ const within=(value,max)=>typeof value==='string'&&value.length<=max;
+ return hero && within(hero.title,100) && within(hero.description,300) && within(hero.button,40)
+   && typeof hero.showSignals==='boolean' && Array.isArray(hero.signals)
+   && hero.signals.length===3 && hero.signals.every(label=>within(label,45));
+}
 function validOverview(overview) {
  if (!overview || !Array.isArray(overview.slots) || overview.slots.length !== 6
    || !Number.isInteger(overview.timerMinutes) || overview.timerMinutes < 1 || overview.timerMinutes > 120) return false;
  const widgets = overview.slots.filter(widget => widget !== null);
  return widgets.every(widget => ['progress','chapters','checks','clock','timer'].includes(widget))
-   && new Set(widgets).size === widgets.length;
+   && new Set(widgets).size === widgets.length
+   && (overview.hero === undefined || validOverviewHero(overview.hero));
 }
 function validSiteSettings(settings) {
  return settings && Object.keys(settings).every(key => ['theme','milo','images','overview'].includes(key)) && ['glass','graphite','midnight','nature'].includes(settings.theme) &&

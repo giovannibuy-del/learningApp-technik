@@ -22,6 +22,14 @@ const overviewWidgetNames={
  clock:'Uhrzeit',timer:'Timer'
 };
 const defaultOverviewSlots=['progress','chapters','checks',null,null,null];
+function normalizeOverviewHero(hero){
+ const limit=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+ return {
+   title:limit(hero?.title,100),description:limit(hero?.description,300),button:limit(hero?.button,40),
+   signals:Array.from({length:3},(_,index)=>limit(hero?.signals?.[index],45)),
+   showSignals:hero?.showSignals!==false
+ };
+}
 function normalizeOverview(overview){
  const used=new Set();
  const slots=Array.isArray(overview?.slots)&&overview.slots.length===6
@@ -31,7 +39,7 @@ function normalizeOverview(overview){
        return id;
      })
    : [...defaultOverviewSlots];
- return {slots,timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
+ return {slots,hero:normalizeOverviewHero(overview?.hero),timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
 }
 function normalizeSiteSettings(settings){
  return {
@@ -158,6 +166,26 @@ function resetOverviewTimer(){
  updateOverviewWidgets();
 }
 
+const defaultHeroSignals=['Sensor','Messwert','HTML'];
+function overviewHeroMarkup(natureHome){
+ const course=state.course;
+ const hero=technicalEdition?state.settings.overview.hero:normalizeOverviewHero();
+ const hasCustomSignals=hero.signals.some(Boolean);
+ const signalFlow=hero.showSignals&&(!natureHome||hasCustomSignals);
+ const title=hero.title?esc(hero.title):natureHome?'Wissen wächst.<br>Mit deiner Neugier.':esc(course.title);
+ const description=hero.description?esc(hero.description):natureHome
+   ? 'Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.'
+   : isPractice(course)?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.';
+ const button=hero.button||(state.done.length?'Weiterlernen':natureHome?'Lernreise starten':'Kurs starten');
+ return `<section class="hero ${signalFlow?'hero-with-signals':'hero-without-signals'}"><div class="hero-content">
+    ${natureHome?'<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span>':''}
+    <h2>${title}</h2><p>${description}</p>
+    <button class="primary" onclick="openChapter(${resume()})">${esc(button)} <span>↗</span></button>
+    <span class="hero-note">${course.chapters.length} ${isPractice(course)?'Fragen':'Kapitel'} · ca. ${course.chapters.reduce((sum,chapter)=>sum+(Number(chapter.minutes)||5),0)} Minuten</span>
+  </div>${signalFlow
+    ? `<div class="signal-flow">${hero.signals.map((label,index)=>`<span>${esc(label||defaultHeroSignals[index])}</span>`).join('')}</div>`
+    : natureHome&&hero.showSignals?'<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>':''}</section>`;
+}
 function home(){const done=state.done.length;
 const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
@@ -169,11 +197,7 @@ const training=['HTML','CSS'].flatMap(language=>{
 }).join(' | ');
 return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
-  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}<section class="hero"><div class="hero-content">${!natureHome
-  ? `<h2>${esc(state.course.title)}</h2><p>${isPractice(state.course)?'Löse die Aufgaben und prüfe jede Antwort direkt.':'Kapitel lesen und das Wissen direkt im Quiz prüfen.'}</p>`
-  : '<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span><h2>Wissen wächst.<br>Mit deiner Neugier.</h2><p>Ein Lernraum mitten in der Natur.<br>Entdecke, was unsere Welt bewegt.</p>'}<button class="primary" onclick="openChapter(${resume()})">${done?'Weiterlernen':natureHome?'Lernreise starten':'Kurs starten'} <span>↗</span></button><span class="hero-note">${state.course.chapters.length} ${isPractice(state.course)?'Fragen':'Kapitel'} · ca. ${state.course.chapters.reduce((a,c)=>a+(Number(c.minutes)||5),0)} Minuten</span></div>${!natureHome
-  ? '<div class="signal-flow" aria-hidden="true"><span>Sensor</span><span>Messwert</span><span>HTML</span></div>'
-  : '<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>'}</section>${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function quizFields(chapter, answer, language='HTML'){
  if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden ${language}-Teil eingeben</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
