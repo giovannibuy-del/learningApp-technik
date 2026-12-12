@@ -139,3 +139,16 @@ aus. Die Ausgabe als private Datei ablegen und jeden Code einzeln ausgeben.
 Lumio speichert Hashes der Codes. Interne Adressen unter `student.lumio.invalid`
 dienen nur als Datenbankschlüssel. Ein Nutzer lässt sich unter «Benutzer &
 Gruppen» deaktivieren. Die Sperre gilt für neue und bestehende Sitzungen.
+
+### Einmalcode per E-Mail
+
+Hinterlege unter «Benutzer & Gruppen» im gemeinsamen Benutzerformular für
+«Mit Lumio-Code» eine E-Mail-Adresse beim Kurskonto. Der dauerhafte Lumio-Code
+bleibt verwendbar.
+
+Für den Versand braucht der Pi ein eingerichtetes sendmail-kompatibles
+Mailprogramm und die Variable `LUMIO_MAIL_FROM` mit einer freigegebenen
+Absenderadresse in der Datei `~/.config/lumio-technik/server.env`.
+`LUMIO_SENDMAIL` kann den absoluten Pfad zu einem anderen kompatiblen
+Programm setzen. Der Standardpfad ist `/usr/sbin/sendmail`. Nach dem Neustart
+des Dienstes erscheint «Code per E-Mail anfordern» beim Kurslogin.

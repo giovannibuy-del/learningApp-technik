@@ -263,7 +263,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    await saveProgress(db,user.user_id,topic,current,course);
    return json(await visible(db,user));
  }
- if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
+ if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code, (SELECT email FROM student_recovery r WHERE r.member_id=m.id) AS recovery_email FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
  if(url.pathname==='/api/groups'&&request.method==='POST'){requireAdmin();const b=await input();if(!text(b.name))fail(400,'Bitte einen Gruppennamen eingeben.');await db.prepare('INSERT INTO learning_groups(id,name) VALUES(?,?)').bind(uuid(),b.name.trim()).run();return json({ok:true})}
  if(url.pathname==='/api/course-members'&&request.method==='PUT'){
    requireAdmin();
@@ -272,6 +272,9 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    if(!text(b.name)||typeof b.active!=='boolean'||(b.rotate!==undefined&&typeof b.rotate!=='boolean'))fail(400,'Ungültiger Kursbenutzer.');
    if(!text(b.groupId)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Wähle eine gültige Gruppe.');
    const id=b.id??uuid(), writes=[];
+   const recovery = typeof b.recoveryEmail==='string'?b.recoveryEmail.trim().toLowerCase():'';
+   if(b.recoveryEmail!==undefined && (typeof b.recoveryEmail!=='string'||(recovery&&(!/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(recovery)||recovery.length>254||recovery.endsWith('.invalid'))))) fail(400,'Ungültige E-Mail-Adresse.');
+   if(recovery&&await db.prepare('SELECT 1 FROM student_recovery WHERE email=? AND member_id<>?').bind(recovery,id).first()) fail(409,'Die E-Mail-Adresse ist bereits bei einem anderen Kurskonto hinterlegt.');
    if(b.id!==undefined){
      if(!text(id)||!await db.prepare("SELECT 1 FROM members m JOIN student_codes c ON c.member_id=m.id WHERE m.id=? AND m.role='user'").bind(id).first())fail(404,'Kursbenutzer nicht gefunden.');
      writes.push(db.prepare('UPDATE members SET name=?,group_id=?,active=? WHERE id=?').bind(b.name.trim(),b.groupId,b.active?1:0,id));
@@ -286,7 +289,18 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
      writes.push(db.prepare('INSERT INTO student_codes(code_hash,member_id) VALUES (?,?) ON CONFLICT(member_id) DO UPDATE SET code_hash=excluded.code_hash').bind(hash,id));
    }
-   if(b.rotate||!b.active)writes.push(db.prepare('DELETE FROM student_sessions WHERE member_id=?').bind(id));
+   if(b.recoveryEmail!==undefined){
+     const oldRecovery=await db.prepare('SELECT email FROM student_recovery WHERE member_id=?').bind(id).first();
+     if((oldRecovery?.email??'')!==recovery){
+       writes.push(db.prepare('DELETE FROM student_recovery WHERE member_id=?').bind(id));
+       if(recovery)writes.push(db.prepare('INSERT INTO student_recovery VALUES(?,?)').bind(id,recovery));
+       writes.push(db.prepare('DELETE FROM student_mail_codes WHERE member_id=?').bind(id));
+     }
+   }
+   if(b.rotate||!b.active){
+     writes.push(db.prepare('DELETE FROM student_sessions WHERE member_id=?').bind(id));
+     writes.push(db.prepare('DELETE FROM student_mail_codes WHERE member_id=?').bind(id));
+   }
    await db.batch(writes);
    return json({ok:true,code});
  }

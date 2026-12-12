@@ -4,6 +4,7 @@ import { createServer } from 'node:https';
 import { dirname, join } from 'node:path';
 import { createLessonMedia } from './lesson-media.mjs';
 import { createServer as createLoopbackServer } from 'node:http';
+import { createCodeMailer } from './code-mailer.mjs';
 import { createStudentLogin } from './student-login.mjs';
 import { accessAccount, createAccessVerifier, validEmail } from './cloudflare-access.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -72,8 +73,9 @@ for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql'))
 
 installHtmlPractice(sqlite, htmlPractice);
 installCssPractice(sqlite, cssPractice);
-const studentLogin = studentOrigin ? createStudentLogin(sqlite, studentOrigin) : null;
-const studentCodes = Boolean(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_codes'").get());
+const studentLogin = createStudentLogin(sqlite, studentOrigin??origin, studentOrigin?createCodeMailer(process.env,studentOrigin):undefined);
+
+const studentCodes = Boolean(studentOrigin) && Boolean(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='student_codes'").get());
 
 function prepare(sql, parameters = []) {
   const statement = sqlite.prepare(sql);
