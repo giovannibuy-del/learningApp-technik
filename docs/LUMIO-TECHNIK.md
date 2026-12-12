@@ -152,3 +152,20 @@ Absenderadresse in der Datei `~/.config/lumio-technik/server.env`.
 `LUMIO_SENDMAIL` kann den absoluten Pfad zu einem anderen kompatiblen
 Programm setzen. Der Standardpfad ist `/usr/sbin/sendmail`. Nach dem Neustart
 des Dienstes erscheint «Code per E-Mail anfordern» beim Kurslogin.
+
+
+#### Cloudflare Email Sending
+
+Für Cloudflare Email Sending wird auf dem Raspberry Pi kein lokales Mailprogramm benötigt.
+Aktiviere die Absenderdomain in Cloudflare unter **Compute → Email Service → Email Sending**
+und hinterlege in der geschützten `server.env` des Lumio-Dienstes:
+
+```ini
+LUMIO_MAIL_FROM=lumio@giovannibuy.gripe
+LUMIO_CF_MAIL_ACCOUNT_ID=<Cloudflare-Konto-ID>
+LUMIO_CF_MAIL_API_TOKEN=<Token für Email Sending>
+```
+
+Der Token benötigt für das betreffende Konto **Email Sending: Edit**. Mit Workers Free
+sind bestätigte Zieladressen möglich. Für andere Empfängeradressen ist Workers Paid erforderlich.
+Starte anschliessend den Dienst mit `systemctl --user restart lumio-technik` neu.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
+import { createCodeMailer } from '../pi/code-mailer.mjs';
 import { createStudentLogin, hash, newToken } from '../pi/student-login.mjs';
 
 const db=new DatabaseSync(':memory:');
@@ -38,3 +39,19 @@ db.exec("UPDATE student_mail_codes SET expires=0");
 assert.equal((await submit('/anmelden',{code:delivered.at(-1).code})).status,401);
 db.close();
 console.log('PASS: Einmalcodes nur für hinterlegte Kursadressen, identische Rückmeldung, Versandlimit und Einmalnutzung.');
+
+const email='anna@example.test';
+const account='a'.repeat(32);
+const token='test-token';
+const send=createCodeMailer({LUMIO_MAIL_FROM:'lumio@example.test',LUMIO_CF_MAIL_ACCOUNT_ID:account,LUMIO_CF_MAIL_API_TOKEN:token},origin,
+ async (url,options)=>{
+   assert.equal(url,`https://api.cloudflare.com/client/v4/accounts/${account}/email/sending/send`);
+   assert.equal(options.headers.Authorization,'Bearer '+token);
+   const message=JSON.parse(options.body);
+   assert.equal(message.from,'lumio@example.test');
+   assert.equal(message.to,email);
+   assert(message.text.includes(regular));
+   return Response.json({success:true,result:{queued:[email]}});
+ });
+await send(email,regular);
+console.log('PASS: Cloudflare Email Sending REST-Anfrage und Empfängerbestätigung.');
