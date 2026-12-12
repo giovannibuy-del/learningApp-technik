@@ -17,10 +17,20 @@ function validMiloQuips(quips){
      Array.isArray(lines) && lines.length <= 30 && lines.every(line => typeof line === 'string' && line.trim() && line.length <= 240)));
 }
 function valid(s){if(!s||typeof s!=='object')return false;if(s.companion!==undefined&&(!s.companion||!Array.isArray(s.companion.tips)||s.companion.tips.length<1||s.companion.tips.length>30||!s.companion.tips.every(t=>typeof t==='string'&&t.trim().length>0&&t.length<=240)||!validMiloQuips(s.companion.quips)||!Number.isInteger(s.companion.interval)||s.companion.interval<10||s.companion.interval>120))return false;return s.topics!==undefined?Array.isArray(s.topics)&&s.topics.every(t=>validTopic(t))&&Number.isInteger(s.activeTopic)&&s.activeTopic>=0&&s.activeTopic<Math.max(1,s.topics.length):validTopic(s,30)}
+function normalizeSiteSettings(settings){
+ return {
+   theme:['glass','graphite','midnight'].includes(settings?.theme)?settings.theme:'glass',
+   milo:['animated','neutral','custom'].includes(settings?.milo)?settings.milo:'animated',
+   images:Object.fromEntries(['neutral','happy','bad'].flatMap(mood=>{
+     const id=settings?.images?.[mood];
+     return typeof id==='string'&&/^[a-f0-9-]{36}\.(gif|png)$/.test(id)?[[mood,id]]:[];
+   }))
+ };
+}
 function normalizeState(data){
  let topics=data.topics,activeTopic=data.activeTopic;
  if(!topics){topics=[];for(let start=0;start<data.course.chapters.length;start+=12){const chapters=data.course.chapters.slice(start,start+12);topics.push({course:{...data.course,title:data.course.title+(start?' · Fortsetzung '+(Math.floor(start/12)+1):''),chapters},done:data.done.filter(i=>i>=start&&i<start+chapters.length).map(i=>i-start),current:Math.max(0,Math.min(chapters.length-1,data.current-start)),answers:Object.fromEntries(Object.entries(data.answers).filter(([i])=>Number(i)>=start&&Number(i)<start+chapters.length).map(([i,a])=>[Number(i)-start,a]))})}activeTopic=Math.floor(data.current/12)}
- const normalized={topics,activeTopic,companion:normalizeCompanion(data.companion)};
+ const normalized={topics,activeTopic,companion:normalizeCompanion(data.companion),settings:normalizeSiteSettings(data.settings)};
  // Active-topic aliases keep the lesson/editor code scoped to the selected topic.
  for(const key of ['course','done','current','answers'])Object.defineProperty(normalized,key,{get(){return this.topics[this.activeTopic][key]},set(value){this.topics[this.activeTopic][key]=value},configurable:true});
  return normalized;
@@ -40,7 +50,7 @@ function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.
  const unfinished=state.course.chapters.findIndex((_,index)=>!state.done.includes(index));
  return unfinished<0?0:unfinished;
 };
-function navigate(v){if(serverMode&&['admin','access','dashboard'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
+function navigate(v){if(serverMode&&['admin','access','dashboard','settings'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
 function path(){return `<div class="path glass" style="--steps:${state.course.chapters.length}">${state.course.chapters.map((c,i)=>`<button class="step ${state.done.includes(i)?'done':''} ${i===state.current?'current':''}" onclick="openChapter(${i})" ${i===state.current?'aria-current="step"':''}><span class="number">${state.done.includes(i)?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(c.title)}</b><small>${state.done.includes(i)?'Abgeschlossen':i===state.current?'Du bist hier':`${c.minutes||5} Min.`}</small></button>`).join('')}</div>`}
 function heading(k,title,text,focusId){
  return `<div class="intro"><span class="eyebrow">${k}</span><h1${focusId?` id="${esc(focusId)}" tabindex="-1"`:''}>${title}</h1><p>${text}</p></div>`;
@@ -608,7 +618,9 @@ function mountEditorForm(form) {
 function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
+if(technicalEdition)document.documentElement.dataset.siteTheme=state.settings.theme;
 renderLearningFooter();
+if(view==='settings'&&typeof renderSiteSettings==='function'){renderSiteSettings();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(technicalEdition){
  const count=state.topics.reduce((n,topic)=>n+Object.values(topic.practice??{}).filter(needsPractice).length,0);
  const badge=document.querySelector('#practice-count');
@@ -647,5 +659,5 @@ const correct=item.format==='fill'?item.answers.some(value=>value.trim().normali
 if(correct&&!state.done.includes(state.current))state.done.push(state.current);
 const practice=state.topics[state.activeTopic].practice??={};
 const attempt=practice[state.current]??={wrong:0,skips:0};
-attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();if(typeof reactMilo==='function')reactMilo(attempt.last,state.topics[state.activeTopic].id??state.activeTopic,state.current);window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;state=normalizeState(data);if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
+attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();if(typeof reactMilo==='function')reactMilo(attempt.last,state.topics[state.activeTopic].id??state.activeTopic,state.current);window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;const previous=state.settings;state=normalizeState(data);if(!data.settings)state.settings=previous;if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view));document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('home')};document.querySelector('#help').onclick=()=>document.querySelector('#info').showModal();document.querySelector('#info .close').onclick=()=>document.querySelector('#info').close();render();

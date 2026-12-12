@@ -14,6 +14,15 @@ function validQuestion(c){
    &&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<c.answers.length&&(!fill||c.correct===0);
 }
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
+const miloMediaId = /^[a-f0-9-]{36}\.(gif|png)$/;
+function validSiteSettings(settings) {
+ return settings && Object.keys(settings).every(key => ['theme','milo','images'].includes(key)) && ['glass','graphite','midnight'].includes(settings.theme) &&
+   ['animated','neutral','custom'].includes(settings.milo) && settings.images &&
+   typeof settings.images === 'object' && !Array.isArray(settings.images) &&
+   Object.entries(settings.images).every(([mood,id]) =>
+     ['neutral','happy','bad'].includes(mood) && typeof id === 'string' && miloMediaId.test(id)) &&
+   (settings.milo !== 'custom' || typeof settings.images.neutral === 'string');
+}
 function validVideo(video) {
   if (video === undefined) return true;
   if (!video || typeof video.id !== 'string') return false;
@@ -95,7 +104,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
    return {students:[...byMember.values()]};
  }
- async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:data.settings,version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
@@ -106,6 +115,13 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    const id = url.searchParams.get('id');
    if (id === null) {
      requireAdmin();
+     return json({ ok: true });
+   }
+   if (miloMediaId.test(id)) {
+     if (!isAdmin) {
+       const { data } = await dataset(db);
+       if (data.settings?.milo !== 'custom' || !Object.values(data.settings.images).includes(id)) fail(404, 'Datei nicht gefunden.');
+     }
      return json({ ok: true });
    }
    if (!mediaId.test(id)) fail(404, 'Video nicht gefunden.');
@@ -121,6 +137,12 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);
+ const settings = b.settings === undefined ? old.data.settings : b.settings;
+ if (settings !== undefined && !validSiteSettings(settings)) fail(400, 'Ungültige Seiteneinstellungen.');
+ const previousImages = Object.values(old.data.settings?.images ?? {});
+ for (const id of Object.values(settings?.images ?? {})) {
+   if (!previousImages.includes(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Milo-Datei fehlt auf diesem Server.');
+ }
  const previousUploads = new Set(old.data.topics.flatMap(topic => topic.course.chapters.map(chapter => chapter.video))
    .filter(video => video?.kind === 'upload').map(video => video.id));
  const uploads = new Set(b.topics.flatMap(topic => topic.course.chapters.map(chapter => chapter.video))
@@ -128,7 +150,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  for (const id of uploads) {
    if (!previousUploads.has(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Videodatei fehlt auf diesem Server.');
  }
- const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
+ const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion,settings};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
  if(removed!=='[]'){
    for(const table of ['topic_assignments','progress','solution_views']){
      writes.push(db.prepare(`DELETE FROM ${table} WHERE topic_id IN (SELECT value FROM json_each(?))

@@ -4,9 +4,13 @@ import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-const maxBytes = 95_000_000;
-const mimeTypes = { mp4: 'video/mp4', webm: 'video/webm' };
-const filePattern = /^[a-f0-9-]{36}\.(mp4|webm)$/;
+const formats = {
+  mp4: { mime: 'video/mp4', limit: 95_000_000, valid: bytes => bytes.toString('ascii', 4, 8) === 'ftyp' },
+  webm: { mime: 'video/webm', limit: 95_000_000, valid: bytes => bytes.readUInt32BE(0) === 0x1a45dfa3 },
+  gif: { mime: 'image/gif', limit: 5_000_000, valid: bytes => /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6)) },
+  png: { mime: 'image/png', limit: 5_000_000, valid: bytes => bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' }
+};
+const filePattern = /^[a-f0-9-]{36}\.(mp4|webm|gif|png)$/;
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 
 function reply(response, status, data, extra) {
@@ -39,12 +43,13 @@ export function createLessonMedia(directory) {
 
   async function upload(request, response, url) {
     if (request.headers.origin !== url.origin) return reply(response, 403, { error: 'Ungültiger Ursprung.' });
-    const extension = Object.keys(mimeTypes).find(key => mimeTypes[key] === request.headers['content-type']);
-    if (!extension) return reply(response, 415, { error: 'Wähle eine MP4- oder WebM-Datei.' });
+    const extension = Object.keys(formats).find(key => formats[key].mime === request.headers['content-type']);
+    if (!extension) return reply(response, 415, { error: 'Wähle eine MP4-, WebM-, GIF- oder PNG-Datei.' });
+    const { limit, valid } = formats[extension];
     const field = request.headers['content-length'];
     const length = field === undefined ? null : Number(field);
-    if (length !== null && (!Number.isSafeInteger(length) || length < 12 || length > maxBytes)) {
-      return reply(response, 413, { error: 'Die Videodatei muss zwischen 12 Byte und 95 MB gross sein.' }, { Connection: 'close' });
+    if (length !== null && (!Number.isSafeInteger(length) || length < 12 || length > limit)) {
+      return reply(response, 413, { error: `Die Datei muss zwischen 12 Byte und ${limit / 1_000_000} MB gross sein.` }, { Connection: 'close' });
     }
 
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -57,7 +62,7 @@ export function createLessonMedia(directory) {
       let size = 0;
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
-        if (size > (length ?? maxBytes)) return reply(response, 413, { error: 'Die Videodatei ist zu gross.' }, { Connection: 'close' });
+        if (size > (length ?? limit)) return reply(response, 413, { error: 'Die Datei ist zu gross.' }, { Connection: 'close' });
         for (let written = 0; written < chunk.length;) {
           const { bytesWritten } = await file.write(chunk, written, chunk.length - written);
           written += bytesWritten;
@@ -66,9 +71,7 @@ export function createLessonMedia(directory) {
       if (size < 12 || (length !== null && size !== length)) return reply(response, 400, { error: 'Der Upload ist unvollständig.' });
       const signature = Buffer.alloc(12);
       await file.read(signature, 0, signature.length, 0);
-      const valid = extension === 'mp4' ? signature.toString('ascii', 4, 8) === 'ftyp'
-        : signature.readUInt32BE(0) === 0x1a45dfa3;
-      if (!valid) return reply(response, 415, { error: 'Der Dateiinhalt passt nicht zum Videoformat.' });
+      if (!valid(signature)) return reply(response, 415, { error: 'Der Dateiinhalt passt nicht zum Dateiformat.' });
       await file.close();
       file = null;
       await rename(temporary, destination);
@@ -81,9 +84,9 @@ export function createLessonMedia(directory) {
 
   async function play(request, response, id) {
     const path = pathFor(id);
-    if (!path || !await exists(id)) return reply(response, 404, { error: 'Video nicht gefunden.' });
+    if (!path || !await exists(id)) return reply(response, 404, { error: 'Datei nicht gefunden.' });
     const { size } = await stat(path);
-    const base = { ...headers, 'Accept-Ranges': 'bytes', 'Content-Type': mimeTypes[id.split('.').at(-1)] };
+    const base = { ...headers, 'Accept-Ranges': 'bytes', 'Content-Type': formats[id.split('.').at(-1)].mime };
     const range = request.headers.range ? byteRange(request.headers.range, size) : null;
     if (request.headers.range && !range) {
       response.writeHead(416, { ...base, 'Content-Range': `bytes */${size}` }).end();

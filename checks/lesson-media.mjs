@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Readable, Writable } from 'node:stream';
@@ -56,6 +56,16 @@ try {
   assert.equal(head.status, 200);
   assert.equal(head.headers['Content-Length'], fixture.length);
   assert.equal(head.bytes().length, 0);
+  const gif = await readFile(new URL('../dist/assets/milo-quiz/neutral-02-augenbrauen.gif', import.meta.url));
+  const animation = response();
+  await media.upload(request(gif, {origin:url.origin,'content-type':'image/gif'}), animation, url);
+  assert.equal(animation.status, 201);
+  const animationId = JSON.parse(animation.bytes()).id;
+  assert.match(animationId, /\.gif$/);
+  const imageResponse = response();
+  await media.play(request(null, {}, 'HEAD'), imageResponse, animationId);
+  assert.equal(imageResponse.headers['Content-Type'], 'image/gif');
+
 } finally {
   await rm(directory, { recursive:true, force:true });
 }

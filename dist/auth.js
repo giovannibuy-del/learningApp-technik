@@ -12,6 +12,13 @@ if(role==='admin'){const btn=document.createElement('button');btn.className='nav
  dashboard.innerHTML='<span aria-hidden="true">◷</span> Lernstand';
  dashboard.setAttribute('aria-label','Lernstand');
  dashboard.onclick=()=>navigate('dashboard');adminNav.before(dashboard);
+ if(technicalEdition){
+   const settings=document.createElement('button');
+   settings.className='nav';settings.dataset.view='settings';settings.type='button';
+   settings.innerHTML='<span aria-hidden="true">◉</span> Seiteneinstellungen';
+   settings.setAttribute('aria-label','Seiteneinstellungen');
+   settings.onclick=()=>navigate('settings');adminNav.after(settings);
+ }
 }
 if(loginMode==='student'){
   const logout=document.createElement('form');
@@ -31,7 +38,7 @@ document.querySelector('#info p:last-of-type').textContent=(loginMode==='student
   +' Benutzer sehen nur Lernbereiche, die ihrer Gruppe zugeordnet sind. Lernfortschritt und Inhalte werden auf dem Server gespeichert. Admins verwalten Inhalte, Benutzer und Freigaben.';
 }
 let serverVersion=window.__LUMIO_SERVER__?.version,saveQueue=Promise.resolve();
-const coursePayload=()=>({topics:state.topics.map(t=>({id:t.id,course:t.course})),companion:state.companion});
+const coursePayload=()=>({topics:state.topics.map(t=>({id:t.id,course:t.course})),companion:state.companion,settings:state.settings});
 let lastServerContent=serverMode?JSON.stringify(coursePayload()):'';
 async function api(path,method='GET',data,reloadOnForbidden=true){const response=await fetch(path,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,cache:'no-store'});const result=await response.json();if(!response.ok){if(response.status===401||(reloadOnForbidden&&response.status===403)){document.body.innerHTML='';location.reload()}throw Error(result.error||'Die Anfrage ist fehlgeschlagen.')}return result}
 function applyServerData(data){const selectedId=state.topics[state.activeTopic]?.id,selectedIndex=state.activeTopic;state=normalizeState(data);const next=state.topics.findIndex(t=>t.id===selectedId);state.activeTopic=next>=0?next:Math.min(selectedIndex,Math.max(0,state.topics.length-1));serverVersion=data.version;lastServerContent=JSON.stringify(coursePayload());storageOK=true}
@@ -81,6 +88,86 @@ async function submitServerQuiz(answer,skip=false){
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
 }
+const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht'};
+const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',custom:'Eigene Milo-Dateien'};
+const miloImages = {neutral:'Neutral',happy:'Richtige Antwort',bad:'Falsche Antwort'};
+
+async function uploadMiloImage(file){
+ const extension=file.name.split('.').at(-1).toLowerCase();
+ if(!['gif','png'].includes(extension))throw new Error('Wähle eine GIF- oder PNG-Datei.');
+ if(file.size>5_000_000)throw new Error('Eine Milo-Datei darf höchstens 5 MB gross sein.');
+ const response=await fetch('/api/media',{method:'POST',headers:{'Content-Type':'image/'+extension},body:file});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'Die Milo-Datei konnte nicht hochgeladen werden.');
+ return data.id;
+}
+
+function renderSiteSettings(){
+ const root=document.querySelector('#content');
+ const settings=state.settings;
+ const options=(choices,selected)=>Object.entries(choices).map(([id,label])=>
+   `<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join('');
+ document.querySelector('#breadcrumb').textContent='Seiteneinstellungen';
+ document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='settings'));
+ root.innerHTML=heading('ADMINISTRATION','Allgemeine Seiteneinstellungen','Diese Einstellungen gelten für alle Lumio-Konten.')+`
+   <form id="site-settings-form" class="admin-card glass site-settings">
+     <fieldset>
+       <legend>Theme</legend>
+       <label for="site-theme">Farbschema</label>
+       <select id="site-theme" name="theme">${options(siteThemes,settings.theme)}</select>
+     </fieldset>
+     <fieldset>
+       <legend>Milo</legend>
+       <label for="site-milo">Darstellung</label>
+       <select id="site-milo" name="milo">${options(miloStyles,settings.milo)}</select>
+       <fieldset id="site-milo-images" ${settings.milo==='custom'?'':'hidden disabled'}>
+         <legend>Eigene Dateien</legend>
+         <p>GIF oder PNG, höchstens 5 MB pro Datei. Die neutrale Datei wird in allen Ansichten verwendet. Für richtige und falsche Antworten kannst du zusätzlich eigene Dateien hinterlegen.</p>
+         ${Object.entries(miloImages).map(([mood,label])=>`
+           <label for="site-milo-${mood}">${label}${settings.images[mood]?' · Datei ersetzen':''}</label>
+           <input id="site-milo-${mood}" name="${mood}" type="file" accept="image/gif,image/png,.gif,.png"
+             ${mood==='neutral'&&!settings.images.neutral?'required':''}>
+           ${settings.images[mood]?'<span class="milo-file-status">Eigene Datei gespeichert</span>':
+             mood==='neutral'?'':'<span class="milo-file-status">Standardreaktion</span>'}
+           ${settings.images[mood]&&mood!=='neutral'?`<label><input type="checkbox" name="remove-${mood}"> Standardreaktion verwenden</label>`:''}
+         `).join('')}
+       </fieldset>
+     </fieldset>
+     <p role="status" id="site-settings-status"></p>
+     <button type="submit" class="primary">Seiteneinstellungen speichern</button>
+   </form>`;
+ const form=root.querySelector('form');
+ const imageFields=form.querySelector('#site-milo-images');
+ form.elements.milo.onchange=()=>{imageFields.hidden=imageFields.disabled=form.elements.milo.value!=='custom';};
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const button=form.querySelector('button[type=submit]');
+   if(button.disabled)return;
+   button.disabled=true;
+   const fields=new FormData(form);
+   const next={theme:fields.get('theme'),milo:fields.get('milo'),images:{...settings.images}};
+   const status=form.querySelector('#site-settings-status');
+   try{
+     if(next.milo==='custom')for(const mood of Object.keys(miloImages)){
+       const file=fields.get(mood);
+       if(file?.name){
+         status.textContent='Milo-Datei wird hochgeladen …';
+         next.images[mood]=await uploadMiloImage(file);
+       }else if(fields.has('remove-'+mood))delete next.images[mood];
+     }
+     const previous=state.settings;
+     state.settings=next;
+     status.textContent='Seiteneinstellungen werden gespeichert …';
+     await save();
+     if(!storageOK){
+       state.settings=previous;
+       status.textContent='Speichern fehlgeschlagen.';
+     }
+   }catch(error){status.textContent=error.message;}
+   finally{button.disabled=false;}
+ };
+}
+
 let dashboardTimer;
 async function renderLearningDashboard(){
  clearTimeout(dashboardTimer);
@@ -198,4 +285,4 @@ const form=document.querySelector('#member-form');form.elements.name.value=m.nam
 }catch(error){toast(error.message)}}
 // Existing browser data remains untouched until the administrator imports it.
 if(serverMode&&sessionUser.role==='admin'){
-try{const legacy=JSON.parse(localStorage.getItem(KEY));if(legacy&&valid(legacy)&&!localStorage.getItem('lumio-server-migrated')){const banner=document.createElement('section');banner.className='migration-banner glass';banner.innerHTML='<strong>Vorhandene lokale Inhalte gefunden.</strong><p>Du kannst deine bisherigen Oberbegriffe und Tipps in die gemeinsame Datenbank übernehmen. Die lokale Sicherung bleibt erhalten. Bestehende Serverinhalte werden dabei ersetzt.</p><button class="secondary" id="migrate-local">Lokale Inhalte übernehmen</button>';document.querySelector('main').prepend(banner);document.querySelector('#migrate-local').onclick=async()=>{if(!confirm('Die gemeinsamen Lerninhalte durch deine bisherigen lokalen Inhalte ersetzen? Gruppenfreigaben müssen anschliessend neu gesetzt werden.'))return;const old=normalizeState(legacy);old.topics.forEach(t=>delete t.id);state=old;editorIndex=0;lastServerContent='';await scheduleServerSave();if(storageOK){localStorage.setItem('lumio-server-migrated','1');banner.remove();toast('Lokale Inhalte übernommen. Lernfortschritte werden ab jetzt persönlich auf dem Server geführt.')}}}}catch{}}
+try{const legacy=JSON.parse(localStorage.getItem(KEY));if(legacy&&valid(legacy)&&!localStorage.getItem('lumio-server-migrated')){const banner=document.createElement('section');banner.className='migration-banner glass';banner.innerHTML='<strong>Vorhandene lokale Inhalte gefunden.</strong><p>Du kannst deine bisherigen Oberbegriffe und Tipps in die gemeinsame Datenbank übernehmen. Die lokale Sicherung bleibt erhalten. Bestehende Serverinhalte werden dabei ersetzt.</p><button class="secondary" id="migrate-local">Lokale Inhalte übernehmen</button>';document.querySelector('main').prepend(banner);document.querySelector('#migrate-local').onclick=async()=>{if(!confirm('Die gemeinsamen Lerninhalte durch deine bisherigen lokalen Inhalte ersetzen? Gruppenfreigaben müssen anschliessend neu gesetzt werden.'))return;const old=normalizeState(legacy);if(!legacy.settings)old.settings=state.settings;old.topics.forEach(t=>delete t.id);state=old;editorIndex=0;lastServerContent='';await scheduleServerSave();if(storageOK){localStorage.setItem('lumio-server-migrated','1');banner.remove();toast('Lokale Inhalte übernommen. Lernfortschritte werden ab jetzt persönlich auf dem Server geführt.')}}}}catch{}}
