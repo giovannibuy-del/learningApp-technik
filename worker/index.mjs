@@ -33,7 +33,7 @@ function validOverview(overview) {
    && (overview.hero === undefined || validOverviewHero(overview.hero));
 }
 function validSiteSettings(settings) {
- return settings && Object.keys(settings).every(key => ['theme','milo','images','overview'].includes(key)) && ['glass','graphite','midnight','nature'].includes(settings.theme) &&
+ return settings && Object.keys(settings).every(key => ['theme','milo','images','overview'].includes(key)) && ['glass','graphite','midnight','nature','tron'].includes(settings.theme) &&
    ['animated','neutral','custom','cat'].includes(settings.milo) && settings.images &&
    typeof settings.images === 'object' && !Array.isArray(settings.images) &&
    Object.entries(settings.images).every(([mood,id]) =>

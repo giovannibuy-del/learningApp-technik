@@ -46,7 +46,7 @@ function normalizeOverview(overview){
 function normalizeSiteSettings(settings){
  return {
    overview:normalizeOverview(settings?.overview),
-   theme:['glass','graphite','midnight','nature'].includes(settings?.theme)?settings.theme:'glass',
+   theme:['glass','graphite','midnight','nature','tron'].includes(settings?.theme)?settings.theme:'glass',
    milo:['animated','neutral','custom','cat'].includes(settings?.milo)?settings.milo:'animated',
    images:Object.fromEntries(['neutral','happy','bad'].flatMap(mood=>{
      const id=settings?.images?.[mood];

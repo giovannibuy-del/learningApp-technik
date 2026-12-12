@@ -881,3 +881,71 @@ dialog input[readonly] {
 .overview-hero-preview {display:block;max-width:min(100%,210px);max-height:120px;object-fit:contain;border-radius:8px}
 #hero-image {max-width:100%}
 #hero-upload-status:empty {display:none}
+
+:root[data-site-theme="tron"] {
+  --ink: #e5f9ff;
+  --muted: #a1c5d5;
+  --accent: #76ecff;
+  --purple: var(--accent);
+  --accent-soft: #123847;
+  --amber: #ffab73;
+  --line: #28576b;
+  --glass: #091c2a;
+  --surface: #112c3b;
+  --navy: #041018;
+  --board: #030a14;
+  --glass-edge: #4ee5ff69;
+  --glass-tint: #071a29f0;
+  --glass-reflection: linear-gradient(150deg,#26758d35,transparent 55%);
+  --glass-shadow: inset 0 1px 0 #6ce8ff40,0 0 22px #18bce824;
+}
+[data-site-theme="tron"] body::before {
+  background:
+    radial-gradient(ellipse at 50% 22%,#081421 18%,transparent 74%),
+    linear-gradient(#53dafe26 1px,transparent 1px) center / 38px 38px,
+    linear-gradient(90deg,#53dafe26 1px,transparent 1px) center / 38px 38px,
+    radial-gradient(ellipse at 50% 100%,#104354,transparent 72%);
+}
+[data-site-theme="tron"] main {
+  border-color:var(--glass-edge);
+  background:linear-gradient(155deg,#0d2333,#06111d 64%);
+  box-shadow:inset 0 1px 0 #77e6ff30,0 0 30px #13b7df1f;
+}
+[data-site-theme="tron"] .hero {
+  isolation:isolate;
+  overflow:hidden;
+  background:linear-gradient(115deg,#061622 13%,#0b3449 100%);
+  border-color:#42c9ec83;
+  box-shadow:inset 0 1px 0 #58dbf24d,0 0 26px #17bded22;
+}
+[data-site-theme="tron"] .hero::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  inset:35% -20% -55%;
+  pointer-events:none;
+  background:
+    linear-gradient(#49deff30 1px,transparent 1px),
+    linear-gradient(90deg,#49deff30 1px,transparent 1px);
+  background-size:35px 35px;
+  transform:perspective(225px) rotateX(52deg);
+  transform-origin:center top;
+  mask-image:linear-gradient(transparent,#000 58%);
+}
+[data-site-theme="tron"] .sidebar .nav.active,
+[data-site-theme="tron"] .signal-flow span {
+  color:var(--ink);
+  border-color:#46d6f079;
+  background:#0a2332f2;
+  box-shadow:inset 2px 0 0 var(--accent),0 0 12px #36caee26;
+}
+[data-site-theme="tron"] .signal-flow span::after {background:#75472e}
+[data-site-theme="tron"] .primary {
+  background:linear-gradient(145deg,#b8f8ff,#62deff 72%);
+  color:#052533;
+  box-shadow:0 0 15px #40d6fc59;
+}
+[data-site-theme="tron"] .primary:hover {background:#c7faff}
+[data-site-theme="tron"] .feedback.wrong {background:#35231e;color:#ffd1b1}
+[data-site-theme="tron"] .milo-hint-target {border-color:var(--amber)}
+[data-site-theme="tron"] .question-step[aria-current="step"] {box-shadow:0 0 9px #54deff60}
