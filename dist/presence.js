@@ -57,12 +57,13 @@
     for(const person of incoming)peers.set(person.id,{...peers.get(person.id),...person});
     const snapshot=JSON.stringify([names,[...peers.values()],data.chat]);
     if(snapshot!==lastPeople){
-      list.innerHTML=data.chat
-        ? [...peers.values()].map(person=>`<li>
-            ${person.online?'<span class="presence-dot" aria-hidden="true"></span>':''}<span>${esc(person.name)}</span>
-            <button type="button" class="secondary" data-chat-peer="${esc(person.id)}">Chat${person.unread?` (${person.unread})`:''}</button>
-          </li>`).join('')
-        : names.map(name=>`<li><span class="presence-dot" aria-hidden="true"></span>${esc(name)}</li>`).join('');
+      list.innerHTML=[...peers.values()].map(person=>`<li>
+        ${person.online?'<span class="presence-dot" aria-hidden="true"></span>':''}<span>${esc(person.name)}</span>
+        <div class="presence-actions">
+          ${data.chat?`<button type="button" class="secondary" data-chat-peer="${esc(person.id)}">Chat${person.unread?` (${person.unread})`:''}</button>`:''}
+          ${person.online?`<button type="button" class="secondary" data-duel-peer="${esc(person.id)}">Duell</button>`:''}
+        </div>
+      </li>`).join('');
       count.textContent=names.length?` ${names.length}`:'';
       const unread=incoming.reduce((sum,person)=>sum+person.unread,0);
       button.textContent='';
@@ -118,6 +119,12 @@
   }
 
   list.onclick=event=>{
+    const duel=event.target.closest('[data-duel-peer]');
+    if(duel&&typeof openDuelWith==='function'){
+      show(false);
+      openDuelWith(duel.dataset.duelPeer);
+      return;
+    }
     const target=event.target.closest('[data-chat-peer]');
     if(!target||sending)return;
     closeChat();

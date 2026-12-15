@@ -1031,3 +1031,5 @@ dialog input[readonly] {
 .next-learning-topic {display:grid;justify-items:start;gap:8px;margin:10px 0;padding:12px;border-radius:14px;border-color:var(--accent)}
 .next-learning-topic button {max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .next-learning-topic p {margin:0;color:var(--muted)}
+
+.presence-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px}

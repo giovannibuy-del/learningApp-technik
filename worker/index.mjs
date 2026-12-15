@@ -193,7 +193,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      WHERE p.group_id=? AND m.group_id=p.group_id AND p.seen_at>? AND m.id<>?
        AND m.role='user' AND m.active=1 ORDER BY m.name COLLATE NOCASE,m.id
    `).bind(user.group_id,now-75000,user.id).all();
-   if(!await chatEnabled())return json({names:online.results.map(member=>member.name)});
+   if(!await chatEnabled())return json({names:online.results.map(member=>member.name),online:online.results});
    const incoming=await db.prepare(`
      SELECT m.id,m.name,COUNT(*) AS unread FROM group_chat_messages c JOIN members m ON m.id=c.sender_id
      WHERE c.group_id=? AND c.recipient_id=? AND c.read_at IS NULL AND m.group_id=c.group_id AND m.role='user' AND m.active=1

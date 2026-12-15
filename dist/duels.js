@@ -11,6 +11,12 @@ let duelPage = 0;
 let duelTimer;
 let duelGeneration = 0;
 let duelOffset = 0;
+let preferredDuelOpponent;
+
+function openDuelWith(opponentId) {
+  preferredDuelOpponent=opponentId;
+  navigate('duels');
+}
 
 function renderDuels() {
   clearTimeout(duelTimer);
@@ -146,6 +152,16 @@ async function refreshDuels() {
           for(const input of next.querySelectorAll('[name=topicIds]'))if(input.value===value)input.checked=true;
         } else if ([...next.elements.namedItem(key).options].some(option => option.value === value)) next.elements.namedItem(key).value = value;
       }
+    }
+    if(preferredDuelOpponent){
+      const opponent=duelRoot.querySelector('select[name="opponentId"]');
+      if(opponent&&Array.from(opponent.options).some(option=>option.value===preferredDuelOpponent)){
+        opponent.value=preferredDuelOpponent;
+        duelRoot.querySelector('.duel-topic-picker input')?.focus();
+      }else{
+        duelError('Diese Person ist für ein Duell gerade nicht verfügbar.');
+      }
+      preferredDuelOpponent=undefined;
     }
     updateDuelClock();
   } catch (error) {
