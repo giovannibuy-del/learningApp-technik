@@ -5,7 +5,7 @@ import { cssPractice } from '../pi/css-practice.mjs';
 import { createWorker } from '../worker/index.mjs';
 
 const db = new DatabaseSync(':memory:');
-for (const name of ['0001_access', '0002_duels']) {
+for (const name of ['0001_access', '0002_duels', '0004_presence']) {
   db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
 }
 db.exec("INSERT INTO learning_groups VALUES ('class','Klasse'), ('other','Andere')");
@@ -44,6 +44,18 @@ const realNow = Date.now;
 Date.now = () => now;
 const worker = createWorker(assets, { topics: cssPractice, companion: {} });
 try {
+  const presence = student => request(student, '/api/presence', {});
+  assert.deepEqual((await presence('anna')).names, []);
+  assert.deepEqual((await presence('dan')).names, []);
+  assert.deepEqual((await presence('ben')).names, ['anna']);
+  assert.deepEqual((await presence('anna')).names, ['ben']);
+  assert.deepEqual((await presence('owner')).names, []);
+  now+=75_001;
+  assert.deepEqual((await presence('anna')).names, []);
+  await presence('cara');
+  db.exec("UPDATE members SET group_id='other' WHERE id='cara'");
+  assert.deepEqual((await presence('anna')).names, []);
+  db.exec("UPDATE members SET group_id='class' WHERE id='cara'");
   const lobby = await request('anna');
   assert.deepEqual(lobby.members.map(({ id }) => id), ['ben','cara']);
   assert.deepEqual(lobby.topics.map(({ id }) => id), [topic.id]);

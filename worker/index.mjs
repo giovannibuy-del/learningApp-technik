@@ -145,6 +145,23 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
+ if (url.pathname==='/api/presence' && request.method==='POST') {
+   if(user.role!=='user'||!user.group_id)return json({names:[]});
+   const now=Date.now();
+   await db.prepare(`
+     INSERT INTO member_presence(member_id,group_id,seen_at)
+     SELECT m.id,m.group_id,? FROM members m JOIN learning_groups g ON g.id=m.group_id
+     WHERE m.id=? AND m.group_id=? AND m.role='user' AND m.active=1
+     ON CONFLICT(member_id) DO UPDATE SET group_id=excluded.group_id, seen_at=excluded.seen_at
+     WHERE member_presence.group_id<>excluded.group_id OR member_presence.seen_at<excluded.seen_at-10000
+   `).bind(now,user.id,user.group_id).run();
+   const online=await db.prepare(`
+     SELECT m.name FROM member_presence p JOIN members m ON m.id=p.member_id
+     WHERE p.group_id=? AND m.group_id=p.group_id AND p.seen_at>? AND m.id<>?
+       AND m.role='user' AND m.active=1 ORDER BY m.name COLLATE NOCASE,m.id
+   `).bind(user.group_id,now-75000,user.id).all();
+   return json({names:online.results.map(member=>member.name)});
+ }
  if(url.pathname==='/api/duels'||url.pathname.startsWith('/api/duels/'))return await duels(url.pathname,request.method,db,user,input,url.searchParams);
  if (url.pathname === '/api/media-access' && request.method === 'GET' && env.mediaExists) {
    const id = url.searchParams.get('id');

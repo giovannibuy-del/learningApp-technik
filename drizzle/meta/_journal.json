@@ -22,6 +22,13 @@
       "when": 1796933041964,
       "tag": "0003_solution_views",
       "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797354325480,
+      "tag": "0004_presence",
+      "breakpoints": false
     }
   ]
 }

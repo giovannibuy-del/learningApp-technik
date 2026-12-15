@@ -994,3 +994,23 @@ dialog input[readonly] {
 @media(max-width:760px) {
   .group-appearance-layout {grid-template-columns:minmax(0,1fr);gap:12px}
 }
+
+.presence-tab {
+  position:fixed;top:max(95px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));
+  z-index:31;display:grid;justify-items:end;gap:8px;
+}
+.presence-tab .presence-toggle {
+  display:flex;align-items:center;gap:6px;padding:7px 10px;
+  border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);
+}
+.presence-dot {display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--accent)}
+.presence-count:empty {display:none}
+.presence-panel {width:min(260px,calc(100vw - 24px));padding:12px;border-radius:15px}
+.presence-panel h2 {font-size:14px;margin:0}
+.presence-panel p {color:var(--muted);font-size:12px;margin:8px 0 0}
+.presence-panel p:empty,.presence-panel ul:empty {display:none}
+.presence-panel ul {list-style:none;margin:8px 0 0;padding:0;max-height:min(40vh,275px);overflow:auto}
+.presence-panel li {display:flex;align-items:center;gap:8px;padding:5px 0;overflow-wrap:anywhere}
+@media(max-width:760px) {
+  .presence-tab {top:max(8px,env(safe-area-inset-top))}
+}
