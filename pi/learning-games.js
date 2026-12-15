@@ -122,7 +122,8 @@ const learningGames = (() => {
         <button type="button" class="text-button" data-game-action="exit">${preview ? 'Test beenden' : 'Spiel überspringen'}</button></div>`}</div>
       <h2 id="active-question" tabindex="-1">${gameRules.types[config.kind]}</h2>
       ${result ? `<p class="game-result" role="status">${result === 'won' ? (config.kind==='circuit'?'Milo meldet: Alle LEDs leuchten.':'Alle Levels gelöst.') : 'Die Spielzeit ist abgelaufen.'}</p>
-        <div class="lesson-actions">${button('Nochmals spielen', 'replay')}${button(preview?'Test beenden':'Zurück zu den Fragen', 'exit')}</div>`
+        <div class="lesson-actions">${button('Nochmals spielen', 'replay')}${button(preview?'Test beenden':'Zurück zu den Fragen', 'exit')}</div>
+        ${!preview&&typeof nextLearningTopicMarkup==='function'?nextLearningTopicMarkup():''}`
         : `<p class="game-level">Level ${session.level + 1} von ${config.levels.length} · ${esc(level.title)}</p>
           ${scenes[config.kind](level)}<p class="game-message" role="status">${esc(session.message)}</p>`}
     </section>`;
@@ -162,6 +163,7 @@ const learningGames = (() => {
       } else {
         render();
         focusQuestion();
+        if(typeof focusNextLearningTopic==='function')focusNextLearningTopic();
       }
       return;
     }

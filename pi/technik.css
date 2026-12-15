@@ -1027,3 +1027,7 @@ dialog input[readonly] {
 .presence-chat-form textarea {width:100%;min-height:45px;margin:3px 0;resize:vertical;color:var(--ink);background:var(--surface);border-color:var(--line);border-radius:6px}
 .presence-chat-form button {padding:6px 10px}
 .presence-panel {max-height:calc(100dvh - 145px);overflow:auto}
+
+.next-learning-topic {display:grid;justify-items:start;gap:8px;margin:10px 0;padding:12px;border-radius:14px;border-color:var(--accent)}
+.next-learning-topic button {max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.next-learning-topic p {margin:0;color:var(--muted)}

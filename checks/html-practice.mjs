@@ -208,6 +208,16 @@ assert.match(elements['#learning-footer'].innerHTML,/Lernpfad und Fragen/);
 assert.doesNotMatch(elements['#content'].innerHTML,/class="path glass"/);
 console.log('PASS: kompakter Footer mit Pfad- und Fragenwahl, Frage vor Lernhinweis und HTML-Code eingerückt und maskiert.');
 
+ui.nextPathState=structuredClone(owner);
+run('state=normalizeState(nextPathState);view="course";state.current=4');
+assert.equal(run('nextLearningTopicMarkup()'),'');
+run('state.done=[0,1,2,3,4]');
+assert.match(run('nextLearningTopicMarkup()'),/Nächstes Thema · HTML 02/);
+run('state.topics[1].done=[0,1,2,3,4]');
+assert.match(run('nextLearningTopicMarkup()'),/Nächstes Thema · HTML 03/);
+run('state.topics.forEach(topic=>topic.done=topic.course.chapters.map((_,index)=>index))');
+assert.match(run('nextLearningTopicMarkup()'),/alle freigegebenen Lernpfade abgeschlossen/);
+
 const highlighted = run(`highlightHtml('<a href="status.html">Status</a><!-- Hinweis -->')`);
 assert.match(highlighted, /code-token-attribute">href/);
 assert.match(highlighted, /code-token-value">&quot;status.html&quot;/);

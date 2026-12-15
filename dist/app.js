@@ -80,11 +80,10 @@ function switchTopic(index){if(!Number.isInteger(index)||!state.topics[index]||i
 function newChapter(){return {title:'Neuer Beitrag',subtitle:'Dein nächster Aha-Moment',content:'Hier beginnt dein Lerninhalt.',question:'Was hast du gelernt?',answers:['Antwort A','Antwort B','Antwort C'],correct:0,explanation:'Ergänze hier deine Erklärung.',minutes:5}}
 function addTopic(title){if(serverMode&&sessionUser.role!=='admin')return;title=String(title||'').trim();if(!title||title.length>100)return toast('Bitte einen Oberbegriff mit 1–100 Zeichen eingeben.');state.topics.push({course:{title,chapters:[newChapter()]},done:[],current:0,answers:{}});state.activeTopic=state.topics.length-1;editorIndex=0;save();render();toast('Oberbegriff angelegt. Du kannst bis zu 12 Beiträge erstellen.')}
 function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function save(){if(serverMode&&typeof scheduleServerSave==='function'){storageOK=false;return scheduleServerSave()}try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true}catch(e){storageOK=false;toast('Speichern nicht möglich. Bitte Daten exportieren.')}document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert')}
-function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}const percent=()=>Math.round(state.done.length/state.course.chapters.length*100);const resume=()=>{
- const practice=state.topics[state.activeTopic].practice;
- const fresh=state.course.chapters.findIndex((_,index)=>!state.done.includes(index)&&!needsPractice(practice?.[index]));
+function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}const percent=()=>Math.round(state.done.length/state.course.chapters.length*100);const resume=(topic=state.topics[state.activeTopic])=>{
+ const fresh=topic.course.chapters.findIndex((_,index)=>!topic.done.includes(index)&&!needsPractice(topic.practice?.[index]));
  if(fresh>=0)return fresh;
- const unfinished=state.course.chapters.findIndex((_,index)=>!state.done.includes(index));
+ const unfinished=topic.course.chapters.findIndex((_,index)=>!topic.done.includes(index));
  return unfinished<0?0:unfinished;
 };
 function navigate(v){if(serverMode&&['admin','access','dashboard','settings','overview-editor'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
@@ -383,6 +382,34 @@ async function showLessonSolution(event) {
  }
 }
 
+function learningTopicComplete(topic){
+ return !!topic&&topic.course.chapters.length>0&&topic.course.chapters.every((_,index)=>topic.done.includes(index));
+}
+function openNextLearningTopic(index){
+ const topic=state.topics[index];
+ if(!topic)return;
+ topic.current=resume(topic);
+ openFooterTopic(index);
+}
+function nextLearningTopicMarkup(){
+ if(!learningTopicComplete(state.topics[state.activeTopic]))return '';
+ const incomplete=(topic,index)=>index!==state.activeTopic&&!learningTopicComplete(topic);
+ let next=state.topics.findIndex((topic,index)=>index>state.activeTopic&&incomplete(topic,index));
+ if(next<0)next=state.topics.findIndex(incomplete);
+ return `<section class="glass next-learning-topic" aria-label="Lernpfad abgeschlossen">
+   <strong>✓ Lernpfad abgeschlossen</strong>
+   ${next<0?'<p>Du hast alle freigegebenen Lernpfade abgeschlossen.</p>':
+     `<button id="next-learning-topic" class="primary" type="button" onclick="openNextLearningTopic(${next})">
+       Nächstes Thema · ${esc(state.topics[next].course.title)} →</button>`}
+ </section>`;
+}
+function focusNextLearningTopic(){
+ const button=document.querySelector('#next-learning-topic');
+ if(button){
+   button.focus?.({preventScroll:true});
+   button.scrollIntoView?.({block:'nearest'});
+ }
+}
 function technicalCourse(){
  const language=state.course.kind==='css-practice'?'CSS':'HTML';
  const index=state.current,questions=state.course.chapters,chapter=questions[index];
@@ -395,6 +422,7 @@ function technicalCourse(){
  return `<div class="question-workspace">
    ${heading(esc(state.course.title),esc(chapter.title),
      `Frage ${index+1} von ${questions.length} · ${state.done.length} gelöst${needsPractice(item)?' · Zur Wiederholung markiert':''}`,'active-question')}
+   ${nextLearningTopicMarkup()}
    <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
      <div class="question-prompt">${questionPrompt(chapter.question, language)}</div>
      <form id="quiz-form">
@@ -801,10 +829,10 @@ if(typeof learningGames!=='undefined'){
 }
 document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
 const a=item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
-if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');freshPractice=undefined;if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=games?.complete(state.topics[state.activeTopic]);state.answers[state.current]=a;
+if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');freshPractice=undefined;if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=learningTopicComplete(state.topics[state.activeTopic]);state.answers[state.current]=a;
 const correct=item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct;
 if(correct&&!state.done.includes(state.current))state.done.push(state.current);
 const practice=state.topics[state.activeTopic].practice??={};
 const attempt=practice[state.current]??={wrong:0,skips:0};
-attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();if(typeof reactMilo==='function')reactMilo(attempt.last,state.topics[state.activeTopic].id??state.activeTopic,state.current);window.scrollTo(0,started?0:y);if(started)focusQuestion()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;const previous=state.settings;state=normalizeState(data);if(!data.settings)state.settings=previous;if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
+attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();if(typeof reactMilo==='function')reactMilo(attempt.last,state.topics[state.activeTopic].id??state.activeTopic,state.current);window.scrollTo(0,started?0:y);if(started)focusQuestion();else if(correct&&!complete&&technicalEdition)focusNextLearningTopic()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;const previous=state.settings;state=normalizeState(data);if(!data.settings)state.settings=previous;if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view));document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('home')};document.querySelector('#help').onclick=()=>document.querySelector('#info').showModal();document.querySelector('#info .close').onclick=()=>document.querySelector('#info').close();render();

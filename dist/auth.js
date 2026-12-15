@@ -73,7 +73,7 @@ async function submitServerQuiz(answer,skip=false){
  document.body.dataset.saving='true';
  const topic=state.topics[state.activeTopic],chapter=state.current;
  const games=typeof learningGames==='undefined'?null:learningGames;
- const complete=games?.complete(topic);
+ const complete=learningTopicComplete(topic);
  try{
    await saveQueue;
    const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,...(skip?{skip:true}:{answer})});
@@ -90,6 +90,7 @@ async function submitServerQuiz(answer,skip=false){
    if(!skip&&typeof reactMilo==='function')reactMilo(result.topics.find(item=>item.id===topic.id)?.practice?.[chapter]?.last,topic.id,chapter);
    window.scrollTo(0,launched?0:y);
    if(launched)focusQuestion();
+   else if(!complete&&current?.id===topic.id&&view==='course'&&technicalEdition)focusNextLearningTopic();
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
 }
