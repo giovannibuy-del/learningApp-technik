@@ -70,7 +70,7 @@ try {
   const answer = (student, round, value, status = 200) => request(student, url, { action: 'answer', round, answer: value }, status);
   for (let index = 0; index < 5; index++) {
     const current = await request('anna', url);
-    const chapter = topic.course.chapters[index];
+    const chapter = topic.course.chapters.find(item=>item.question===current.question.text);
     const value = chapter.format === 'fill' ? chapter.answers[0] : chapter.correct;
     assert.equal(current.status, 'playing');
     assert.equal(current.round, index + 1);
@@ -126,6 +126,29 @@ try {
   assert.equal((await request('ben', '/api/duels/' + revoked.id)).question, undefined);
   assert.equal((await request('dan')).duels.length, 0);
   assert.equal((await request('ben', '/api/duels/invites')).count, 0);
+  db.exec("UPDATE members SET group_id='class' WHERE id='ben'");
+  db.prepare('INSERT INTO topic_assignments VALUES (?,?)').run('class',secondTopic.id);
+  const selected=[topic.id,secondTopic.id];
+  const random=Math.random;
+  let mixed;
+  try {
+    Math.random=()=>0;
+    mixed=await request('anna','/api/duels',{opponentId:'ben',topicIds:selected},201);
+  } finally { Math.random=random; }
+  const mixedUrl='/api/duels/'+mixed.id;
+  assert.equal((await request('ben','/api/duels/invites')).count,1);
+  await request('ben','/api/duels',{opponentId:'anna',topicIds:[...selected].reverse()},409);
+  await request('ben',mixedUrl,{action:'accept'});
+  now+=5000;
+  const anna=await request('anna',mixedUrl),ben=await request('ben',mixedUrl);
+  assert.deepEqual(anna.question,ben.question);
+  assert.deepEqual(anna.topicIds,selected);
+  const originals=[...topic.course.chapters,...secondTopic.course.chapters].map(item=>item.question);
+  const ordered=JSON.parse(db.prepare('SELECT data FROM duels WHERE id=?').get(mixed.id).data).questions.map(item=>item.question);
+  assert.equal(anna.total,originals.length);
+  assert.deepEqual(ordered,[...originals.slice(1),originals[0]]);
+  db.prepare('DELETE FROM topic_assignments WHERE group_id=? AND topic_id=?').run('class',secondTopic.id);
+  assert.equal((await request('owner',mixedUrl)).status,'cancelled');
 } finally {
   Date.now = realNow;
   db.close();

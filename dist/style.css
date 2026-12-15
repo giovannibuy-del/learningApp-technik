@@ -80,3 +80,7 @@ button.danger-button:hover { background: #fff0f0; }
 .lesson-solution ul {margin:7px 0;padding-inline-start:20px}
 .lesson-solution p {margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .lesson-solution code {white-space:pre-wrap;overflow-wrap:anywhere}
+
+.duel-topic-picker {min-width:0;max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}
+.duel-form .duel-topic-picker label {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.duel-form .duel-topic-picker input[type=checkbox] {width:auto;flex:none}

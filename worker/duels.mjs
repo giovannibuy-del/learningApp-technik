@@ -8,11 +8,20 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
   const ids = row => [row.challenger_id, row.opponent_id];
   const find = (db, id) => db.prepare('SELECT * FROM duels WHERE id=?').bind(id).first();
 
+  const topicIds = row => row.data.topicIds ?? [row.topic_id];
+  const missingAssignments = (group, topics) => `EXISTS (
+    SELECT 1 FROM json_each(${topics}) selected WHERE NOT EXISTS (
+      SELECT 1 FROM topic_assignments a WHERE a.group_id=${group} AND a.topic_id=selected.value
+    )
+  )`;
+  const storedTopics = "COALESCE(json_extract(d.data,'$.topicIds'),json_array(d.topic_id))";
+
   async function eligible(db, row) {
     const result = await db.prepare(`
-      SELECT COUNT(*) AS count FROM members m JOIN topic_assignments a ON a.group_id=m.group_id
-      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND m.group_id=? AND a.topic_id=?
-    `).bind(...ids(row), row.group_id, row.topic_id).first();
+      SELECT COUNT(*) AS count FROM members m
+      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND m.group_id=?
+      AND NOT ${missingAssignments('m.group_id','?')}
+    `).bind(...ids(row), row.group_id, JSON.stringify(topicIds(row))).first();
     return result.count === 2;
   }
 
@@ -81,7 +90,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const [a, b] = players;
     const difference = a.correct - b.correct || b.milliseconds - a.milliseconds;
     return {
-      id: row.id, status: row.status, group: data.group, title: data.title, topicId: row.topic_id,
+      id: row.id, status: row.status, group: data.group, title: data.title, topicId: topicIds(row)[0], topicIds: topicIds(row),
       players, createdAt: row.created_at, reason: data.reason, deadline: data.deadline,
       round: data.round + 1, total: data.questions.length,
       winner: row.status === 'finished' && difference ? players[difference > 0 ? 0 : 1].id : null
@@ -94,8 +103,8 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const responses = data.responses[data.round];
     const player = ids(row).indexOf(user.id);
     if (['playing', 'feedback'].includes(row.status)) {
-      const { title, question, format, answers, correct, explanation } = data.questions[data.round];
-      output.question = { title, text: question, format, language: data.language, options: format === 'fill' ? [] : answers };
+      const { title, question, format, answers, correct, explanation, language } = data.questions[data.round];
+      output.question = { title, text: question, format, language: language ?? data.language, options: format === 'fill' ? [] : answers };
       output.answered = responses[player] !== null;
       if (row.status === 'feedback') {
         output.solution = { answer: answers[correct], explanation, results: responses.map(answer => answer?.right ?? null) };
@@ -106,39 +115,48 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
 
   async function create(db, user, body) {
     if (user.role !== 'user' || !user.group_id) fail(403, 'Duelle sind für Studierende mit Kursgruppe verfügbar.');
-    if (typeof body.opponentId !== 'string' || body.opponentId === user.id || typeof body.topicId !== 'string') {
-      fail(400, 'Wähle einen Mitspieler und einen Lernpfad.');
+    const selected=body.topicIds ?? [body.topicId];
+    if (typeof body.opponentId !== 'string' || body.opponentId === user.id || !Array.isArray(selected) ||
+      selected.length < 1 || selected.length > 500 || new Set(selected).size !== selected.length ||
+      selected.some(id => typeof id !== 'string' || !id || id.length > 100)) {
+      fail(400, 'Wähle einen Mitspieler und mindestens einen Lernpfad.');
     }
     const participants = await db.prepare(`
       SELECT m.id,m.name,g.name AS group_name FROM members m JOIN learning_groups g ON g.id=m.group_id
-      JOIN topic_assignments a ON a.group_id=g.id
-      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND g.id=? AND a.topic_id=?
-    `).bind(user.id, body.opponentId, user.group_id, body.topicId).all();
+      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND g.id=?
+      AND NOT ${missingAssignments('g.id','?')}
+    `).bind(user.id, body.opponentId, user.group_id, JSON.stringify(selected)).all();
     if (participants.results.length !== 2) fail(403, 'Person oder Lernpfad ist für dieses Duell nicht freigegeben.');
     const { data: catalog } = await dataset(db);
-    const topic = catalog.topics.find(item => item.id === body.topicId);
-    if (!topic || !isPractice(topic)) fail(400, 'Wähle einen HTML- oder CSS-Lernpfad.');
-    const questions = topic.course.chapters.map(({ title, question, format, answers, correct, explanation }) =>
-      ({ title, question, format, answers, correct, explanation }));
+    const topics = catalog.topics.filter(topic => selected.includes(topic.id) && isPractice(topic));
+    if (topics.length !== selected.length) fail(400, 'Wähle freigegebene HTML- oder CSS-Lernpfade.');
+    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, format, answers, correct, explanation }) =>
+      ({ title, question, format, answers, correct, explanation, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
+    for(let index=questions.length-1;index>0;index--){
+      const swapIndex=Math.floor(Math.random()*(index+1));
+      [questions[index],questions[swapIndex]]=[questions[swapIndex],questions[index]];
+    }
+    const selectionKey=selected.length===1?selected[0]:'multi:'+JSON.stringify([...selected].sort());
     const names = [user.id, body.opponentId].map(id => participants.results.find(member => member.id === id).name);
     const key = JSON.stringify([user.id, body.opponentId].sort());
     const existing = await db.prepare(`
       SELECT * FROM duels WHERE pair_key=? AND topic_id=? AND status IN ('pending','countdown','playing','feedback')
-    `).bind(key, topic.id).first();
+    `).bind(key, selectionKey).first();
     if (existing && open.includes((await update(db, existing)).row.status)) {
-      fail(409, 'Für diesen Lernpfad habt ihr bereits ein offenes Duell.');
+      fail(409, 'Für diese Lernpfadauswahl habt ihr bereits ein offenes Duell.');
     }
     const id = uuid();
     const now = clock();
     const data = {
-      names, title: topic.course.title, language: topic.course.kind === 'css-practice' ? 'CSS' : 'HTML', group: participants.results[0].group_name, questions,
+      names, title: topics.map(topic=>topic.course.title).join(' · '), topicIds:selected,
+      group: participants.results[0].group_name, questions,
       deadline: now + lifetime, round: 0, responses: questions.map(() => [null, null])
     };
     const inserted = await db.prepare(`
       INSERT OR IGNORE INTO duels(id,challenger_id,opponent_id,group_id,topic_id,pair_key,status,created_at,data)
       VALUES(?,?,?,?,?,?,'pending',?,?)
-    `).bind(id, user.id, body.opponentId, user.group_id, topic.id, key, now, JSON.stringify(data)).run();
-    if (!inserted.meta.changes) fail(409, 'Für diesen Lernpfad habt ihr bereits ein offenes Duell.');
+    `).bind(id, user.id, body.opponentId, user.group_id, selectionKey, key, now, JSON.stringify(data)).run();
+    if (!inserted.meta.changes) fail(409, 'Für diese Lernpfadauswahl habt ihr bereits ein offenes Duell.');
     return json({ id }, 201);
   }
 
@@ -170,8 +188,8 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
       const { count } = await db.prepare(`
         SELECT COUNT(*) AS count FROM duels d
         JOIN members m ON m.id=d.challenger_id AND m.group_id=d.group_id AND m.active=1 AND m.role='user'
-        JOIN topic_assignments a ON a.group_id=d.group_id AND a.topic_id=d.topic_id
         WHERE d.opponent_id=? AND d.group_id=? AND d.status='pending' AND d.created_at>?
+        AND NOT ${missingAssignments('d.group_id',storedTopics)}
       `).bind(user.id, user.group_id, clock() - lifetime).first();
       return json({ count });
     }
@@ -182,10 +200,10 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
       if (admin) {
         const stale = await db.prepare(`
           SELECT d.* FROM duels d WHERE d.status IN ('pending','countdown','playing','feedback') AND (
-            json_extract(d.data,'$.deadline')<=? OR (
-              SELECT COUNT(*) FROM members m JOIN topic_assignments a ON a.group_id=m.group_id
+            json_extract(d.data,'$.deadline')<=? OR ${missingAssignments('d.group_id',storedTopics)} OR (
+              SELECT COUNT(*) FROM members m
               WHERE m.id IN (d.challenger_id,d.opponent_id) AND m.active=1 AND m.role='user'
-                AND m.group_id=d.group_id AND a.topic_id=d.topic_id
+                AND m.group_id=d.group_id
             )<>2
           )
         `).bind(clock()).all();

@@ -22,7 +22,7 @@ function renderDuels() {
   const content = document.querySelector('#content');
   content.innerHTML = heading('LUMIO DUELLE', duelAdmin ? 'Duell-Dashboard' : 'Lernpfad-Duelle',
     duelAdmin ? 'Einladungen, laufende Duelle und Ergebnisse aller Kursgruppen.'
-      : 'Tritt in einem HTML- oder CSS-Lernpfad gegen jemanden aus deiner Kursgruppe an.')
+      : 'Tritt in HTML- oder CSS-Lernpfaden gegen jemanden aus deiner Kursgruppe an.')
     + '<p id="duel-error" role="status"></p><div id="duel-body"></div>';
   duelRoot = content.querySelector('#duel-body');
   duelRoot.addEventListener('submit', submitDuelForm);
@@ -48,9 +48,9 @@ function duelList(data) {
       <label>Mitspieler <select name="opponentId" required><option value="">Person wählen</option>
         ${data.members.map(member => `<option value="${esc(member.id)}">${esc(member.name)}</option>`).join('')}
       </select></label>
-      <label>Lernpfad <select name="topicId" required><option value="">Lernpfad wählen</option>
-        ${data.topics.map(topic => `<option value="${esc(topic.id)}">${esc(topic.title)}</option>`).join('')}
-      </select></label>
+      <fieldset class="duel-topic-picker"><legend>Lernpfade</legend>
+        ${data.topics.map(topic => `<label class="choice"><input type="checkbox" name="topicIds" value="${esc(topic.id)}">${esc(topic.title)}</label>`).join('')}
+      </fieldset>
       <button class="primary" type="submit">Einladung senden</button>
     </form>` : '';
   const rows = data.duels.map(game => `
@@ -105,7 +105,7 @@ function duelDetails(game) {
   } else if (game.status === 'finished') {
     const rival = received ? challenger : opponent;
     detail = `<h3>${duelWinner(game)}</h3><ul>${duelScores(game)}</ul>
-      <button class="primary" data-action="rematch" data-id="${esc(rival.id)}" data-topic="${esc(game.topicId)}">Revanche anfragen</button>`;
+      <button class="primary" data-action="rematch" data-id="${esc(rival.id)}" data-topic="${esc(JSON.stringify(game.topicIds??[game.topicId]))}">Revanche anfragen</button>`;
   }
   return `<article class="admin-card glass duel-game">
     <button class="secondary" data-action="back">← Meine Duelle</button>
@@ -142,7 +142,9 @@ async function refreshDuels() {
       duelRoot.duelMarkup = html;
       const next = duelRoot.querySelector('[data-purpose="invite"]');
       if (next && previous) for (const [key, value] of previous) {
-        if ([...next.elements.namedItem(key).options].some(option => option.value === value)) next.elements.namedItem(key).value = value;
+        if (key==='topicIds') {
+          for(const input of next.querySelectorAll('[name=topicIds]'))if(input.value===value)input.checked=true;
+        } else if ([...next.elements.namedItem(key).options].some(option => option.value === value)) next.elements.namedItem(key).value = value;
       }
     }
     updateDuelClock();
@@ -179,7 +181,11 @@ function submitDuelForm(event) {
   const button = event.submitter || form.querySelector('button[type=submit]');
   const values = Object.fromEntries(new FormData(form));
   event.preventDefault();
-  if (form.dataset.purpose === 'invite') return sendDuelAction(button, '/api/duels', values);
+  if (form.dataset.purpose === 'invite') {
+    const topicIds=new FormData(form).getAll('topicIds');
+    if(!topicIds.length)return duelError('Wähle mindestens einen Lernpfad.');
+    return sendDuelAction(button, '/api/duels', {opponentId:values.opponentId,topicIds});
+  }
   return sendDuelAction(button, '/api/duels/' + duelSelection, {
     action: 'answer', round: Number(form.dataset.round),
     answer: form.dataset.fill === 'true' ? values.answer : Number(values.answer)
@@ -198,7 +204,7 @@ function clickDuelAction(event) {
   duelError('');
   if (action === 'back' || action === 'open') duelSelection = id || null;
   else if (action === 'previous' || action === 'next') duelPage += action === 'next' ? 1 : -1;
-  else if (action === 'rematch') return sendDuelAction(button, '/api/duels', { opponentId: id, topicId: topic });
+  else if (action === 'rematch') return sendDuelAction(button, '/api/duels', { opponentId: id, topicIds: JSON.parse(topic) });
   else return sendDuelAction(button, '/api/duels/' + duelSelection, { action });
   showDuelLoading();
   refreshDuels();
