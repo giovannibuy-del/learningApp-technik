@@ -16,6 +16,10 @@
     {
       "id": "0004_presence",
       "sql": "CREATE TABLE IF NOT EXISTS member_presence (\n  member_id TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,\n  group_id TEXT NOT NULL REFERENCES learning_groups(id) ON DELETE CASCADE,\n  seen_at INTEGER NOT NULL\n);\nCREATE INDEX IF NOT EXISTS member_presence_group_seen ON member_presence(group_id, seen_at);\n"
+    },
+    {
+      "id": "0005_group_chat",
+      "sql": "CREATE TABLE IF NOT EXISTS group_chat_messages (\n  id TEXT PRIMARY KEY,\n  group_id TEXT NOT NULL REFERENCES learning_groups(id) ON DELETE CASCADE,\n  sender_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,\n  recipient_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,\n  body TEXT NOT NULL,\n  sent_at INTEGER NOT NULL,\n  read_at INTEGER\n);\nCREATE INDEX IF NOT EXISTS group_chat_recipient ON group_chat_messages(group_id,recipient_id,sender_id,sent_at);\nCREATE INDEX IF NOT EXISTS group_chat_sender ON group_chat_messages(sender_id);\n"
     }
   ]
 }

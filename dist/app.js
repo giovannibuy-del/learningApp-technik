@@ -50,7 +50,8 @@ function normalizeSiteSettings(settings){
  const groupAppearance=Object.fromEntries(Object.entries(groups&&typeof groups==='object'&&!Array.isArray(groups)?groups:{}).flatMap(([id,entry])=>{
    const theme=appearanceThemes.includes(entry?.theme)?entry.theme:null;
    const milo=appearanceMilos.includes(entry?.milo)?entry.milo:null;
-   return id&&(theme||milo)?[[id,{...(theme&&{theme}),...(milo&&{milo})}]]:[];
+   const chat=entry?.chat===true;
+   return id&&(theme||milo||chat)?[[id,{...(theme&&{theme}),...(milo&&{milo}),...(chat&&{chat})}]]:[];
  }));
  return {
    overview:normalizeOverview(settings?.overview),

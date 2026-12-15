@@ -37,7 +37,8 @@ const miloChoices=['animated','neutral','custom','cat'];
 function validGroupAppearance(groups,images){
  return groups && typeof groups==='object' && !Array.isArray(groups) && Object.keys(groups).length<=500 &&
    Object.entries(groups).every(([id,entry])=>text(id,100) && entry && typeof entry==='object' && !Array.isArray(entry)
-     && Object.keys(entry).every(key=>['theme','milo'].includes(key)) && !!(entry.theme||entry.milo)
+     && Object.keys(entry).every(key=>['theme','milo','chat'].includes(key)) && !!(entry.theme||entry.milo||entry.chat===true)
+     && (entry.chat===undefined||typeof entry.chat==='boolean')
      && (entry.theme===undefined||themeChoices.includes(entry.theme))
      && (entry.milo===undefined||miloChoices.includes(entry.milo))
      && (entry.milo!=='custom'||typeof images.neutral==='string'));
@@ -145,6 +146,38 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
+ const chatEnabled=async()=>{
+   if(user.role!=='user'||!user.group_id)return false;
+   const {data}=await dataset(db);
+   return data.settings?.groupAppearance?.[user.group_id]?.chat===true;
+ };
+ if (url.pathname==='/api/group-chat' && request.method==='POST') {
+   if(!await chatEnabled())fail(403,'Der Chat ist für diese Gruppe ausgeschaltet.');
+   const b=await input();
+   if(!text(b.peerId)||b.peerId===user.id||!['read','send'].includes(b.action))fail(400,'Ungültige Chat-Anfrage.');
+   const peer=await db.prepare("SELECT name FROM members WHERE id=? AND group_id=? AND role='user' AND active=1")
+     .bind(b.peerId,user.group_id).first();
+   if(!peer)fail(403,'Diese Person ist in deinem Gruppenchat nicht verfügbar.');
+   const now=Date.now();
+   if(b.action==='send'){
+     if(!text(b.message,1000))fail(400,'Schreibe eine Nachricht mit höchstens 1000 Zeichen.');
+     const recent=await db.prepare('SELECT COUNT(*) AS count FROM group_chat_messages WHERE sender_id=? AND sent_at>?')
+       .bind(user.id,now-10000).first();
+     if(recent.count>=8)fail(429,'Bitte warte kurz, bevor du weitere Nachrichten sendest.');
+     await db.prepare('INSERT INTO group_chat_messages(id,group_id,sender_id,recipient_id,body,sent_at) VALUES(?,?,?,?,?,?)')
+       .bind(uuid(),user.group_id,user.id,b.peerId,b.message.trim(),now).run();
+   }
+   const rows=await db.prepare(`
+     SELECT id,sender_id,body,sent_at FROM group_chat_messages WHERE group_id=? AND
+     ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?))
+     ORDER BY sent_at DESC,rowid DESC LIMIT 100
+   `).bind(user.group_id,user.id,b.peerId,b.peerId,user.id).all();
+   await db.prepare('UPDATE group_chat_messages SET read_at=? WHERE group_id=? AND sender_id=? AND recipient_id=? AND read_at IS NULL AND sent_at<=?')
+     .bind(now,user.group_id,b.peerId,user.id,now).run();
+   return json({name:peer.name,messages:rows.results.reverse().map(row=>({
+     id:row.id,mine:row.sender_id===user.id,text:row.body,time:row.sent_at
+   }))});
+ }
  if (url.pathname==='/api/presence' && request.method==='POST') {
    if(user.role!=='user'||!user.group_id)return json({names:[]});
    const now=Date.now();
@@ -156,11 +189,17 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      WHERE member_presence.group_id<>excluded.group_id OR member_presence.seen_at<excluded.seen_at-10000
    `).bind(now,user.id,user.group_id).run();
    const online=await db.prepare(`
-     SELECT m.name FROM member_presence p JOIN members m ON m.id=p.member_id
+     SELECT m.id,m.name FROM member_presence p JOIN members m ON m.id=p.member_id
      WHERE p.group_id=? AND m.group_id=p.group_id AND p.seen_at>? AND m.id<>?
        AND m.role='user' AND m.active=1 ORDER BY m.name COLLATE NOCASE,m.id
    `).bind(user.group_id,now-75000,user.id).all();
-   return json({names:online.results.map(member=>member.name)});
+   if(!await chatEnabled())return json({names:online.results.map(member=>member.name)});
+   const incoming=await db.prepare(`
+     SELECT m.id,m.name,COUNT(*) AS unread FROM group_chat_messages c JOIN members m ON m.id=c.sender_id
+     WHERE c.group_id=? AND c.recipient_id=? AND c.read_at IS NULL AND m.group_id=c.group_id AND m.role='user' AND m.active=1
+     GROUP BY m.id,m.name
+   `).bind(user.group_id,user.id).all();
+   return json({names:online.results.map(member=>member.name),chat:true,online:online.results,incoming:incoming.results});
  }
  if(url.pathname==='/api/duels'||url.pathname.startsWith('/api/duels/'))return await duels(url.pathname,request.method,db,user,input,url.searchParams);
  if (url.pathname === '/api/media-access' && request.method === 'GET' && env.mediaExists) {

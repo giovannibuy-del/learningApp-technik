@@ -29,6 +29,13 @@
       "when": 1797354325480,
       "tag": "0004_presence",
       "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797354899446,
+      "tag": "0005_group_chat",
+      "breakpoints": false
     }
   ]
 }

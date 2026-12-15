@@ -5,7 +5,7 @@ import { cssPractice } from '../pi/css-practice.mjs';
 import { createWorker } from '../worker/index.mjs';
 
 const db = new DatabaseSync(':memory:');
-for (const name of ['0001_access', '0002_duels', '0004_presence']) {
+for (const name of ['0001_access', '0002_duels', '0004_presence', '0005_group_chat']) {
   db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
 }
 db.exec("INSERT INTO learning_groups VALUES ('class','Klasse'), ('other','Andere')");
@@ -56,6 +56,26 @@ try {
   db.exec("UPDATE members SET group_id='other' WHERE id='cara'");
   assert.deepEqual((await presence('anna')).names, []);
   db.exec("UPDATE members SET group_id='class' WHERE id='cara'");
+  const chat=(student,peerId,action,message,status=200)=>
+    request(student,'/api/group-chat',{peerId,action,message},status);
+  await chat('anna','ben','send','Hallo',403);
+  const state=db.prepare('SELECT data FROM app_state WHERE id=1').get();
+  const dataset=JSON.parse(state.data);
+  const configureChat=enabled=>{
+    dataset.settings={theme:'glass',milo:'animated',images:{},groupAppearance:enabled?{class:{chat:true}}:{}};
+    db.prepare('UPDATE app_state SET data=? WHERE id=1').run(JSON.stringify(dataset));
+  };
+  configureChat(true);
+  const sent=await chat('anna','ben','send','Hallo Ben');
+  assert.deepEqual(sent.messages.map(({mine,text})=>({mine,text})),[{mine:true,text:'Hallo Ben'}]);
+  assert.deepEqual((await presence('ben')).incoming,[{id:'anna',name:'anna',unread:1}]);
+  assert.deepEqual((await chat('ben','anna','read')).messages.map(({mine,text})=>({mine,text})),[{mine:false,text:'Hallo Ben'}]);
+  assert.deepEqual((await presence('ben')).incoming,[]);
+  await chat('dan','anna','read',undefined,403);
+  await chat('anna','dan','send','Hallo',403);
+  await chat('owner','anna','read',undefined,403);
+  configureChat(false);
+  await chat('ben','anna','read',undefined,403);
   const lobby = await request('anna');
   assert.deepEqual(lobby.members.map(({ id }) => id), ['ben','cara']);
   assert.deepEqual(lobby.topics.map(({ id }) => id), [topic.id]);

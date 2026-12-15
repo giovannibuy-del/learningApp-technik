@@ -1014,3 +1014,16 @@ dialog input[readonly] {
 @media(max-width:760px) {
   .presence-tab {top:max(8px,env(safe-area-inset-top))}
 }
+
+.presence-people li > span:not(.presence-dot) {flex:1;min-width:0}
+.presence-panel .presence-people button, .presence-conversation header button {padding:5px 8px;font-size:11px}
+.presence-panel .presence-people {max-height:150px}
+.presence-conversation {margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.presence-conversation header {display:flex;justify-content:space-between;align-items:center;height:auto;gap:6px}
+.presence-conversation h3 {font-size:13px;margin:0;overflow-wrap:anywhere}
+.presence-messages {list-style:none;margin:8px 0;padding:0;max-height:28vh;overflow:auto}
+.presence-messages li {display:block;background:var(--surface);border-radius:9px;margin:4px 0;padding:6px 8px;white-space:pre-wrap}
+.presence-messages li.own {background:var(--accent-soft);margin-left:12px}
+.presence-chat-form textarea {width:100%;min-height:45px;margin:3px 0;resize:vertical;color:var(--ink);background:var(--surface);border-color:var(--line);border-radius:6px}
+.presence-chat-form button {padding:6px 10px}
+.presence-panel {max-height:calc(100dvh - 145px);overflow:auto}

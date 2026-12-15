@@ -10,43 +10,134 @@
     </button>
     <section class="glass presence-panel" id="presence-panel" hidden>
       <h2>Online in deiner Gruppe</h2>
-      <p role="status">Online-Status wird geladen …</p>
-      <ul aria-label="Andere Gruppenmitglieder"></ul>
+      <p class="presence-status" role="status">Online-Status wird geladen …</p>
+      <ul class="presence-people" aria-label="Andere Gruppenmitglieder"></ul>
+      <section class="presence-conversation" hidden>
+        <header><h3 id="presence-peer"></h3><button class="secondary" type="button" data-close-chat>Schliessen</button></header>
+        <ol class="presence-messages" aria-label="Chatnachrichten"></ol>
+        <form class="presence-chat-form">
+          <label for="presence-message">Nachricht</label>
+          <textarea id="presence-message" name="message" maxlength="1000" rows="2" required></textarea>
+          <button type="submit" class="primary">Senden</button>
+        </form>
+        <p data-chat-status role="status"></p>
+      </section>
     </section>`;
   document.body.appendChild(tab);
-  const button = tab.querySelector('button');
+  const button = tab.querySelector('.presence-toggle');
   const panel = tab.querySelector('#presence-panel');
-  const status = panel.querySelector('[role=status]');
-  const list = panel.querySelector('ul');
+  const status = panel.querySelector('.presence-status');
+  const list = panel.querySelector('.presence-people');
   const count = button.querySelector('.presence-count');
+  const chat = panel.querySelector('.presence-conversation');
+  const messages = chat.querySelector('.presence-messages');
+  const form = chat.querySelector('form');
+  const chatStatus = chat.querySelector('[data-chat-status]');
   let polling = false;
-  let lastNames;
+  let lastPeople;
   let lastSuccess = 0;
+  let peer = null;
+  let threadRequest = 0;
+  let lastThread;
+  let sending = false;
+
+  function closeChat(){
+    peer = null;
+    threadRequest++;
+    chat.hidden = true;
+    messages.replaceChildren();
+    lastThread = undefined;
+    form.reset();
+    chatStatus.textContent = '';
+  }
+
+  function showPeople(data){
+    const {names,online=[],incoming=[]}=data;
+    const peers=new Map(online.map(person=>[person.id,{...person,online:true}]));
+    for(const person of incoming)peers.set(person.id,{...peers.get(person.id),...person});
+    const snapshot=JSON.stringify([names,[...peers.values()],data.chat]);
+    if(snapshot!==lastPeople){
+      list.innerHTML=data.chat
+        ? [...peers.values()].map(person=>`<li>
+            ${person.online?'<span class="presence-dot" aria-hidden="true"></span>':''}<span>${esc(person.name)}</span>
+            <button type="button" class="secondary" data-chat-peer="${esc(person.id)}">Chat${person.unread?` (${person.unread})`:''}</button>
+          </li>`).join('')
+        : names.map(name=>`<li><span class="presence-dot" aria-hidden="true"></span>${esc(name)}</li>`).join('');
+      count.textContent=names.length?` ${names.length}`:'';
+      const unread=incoming.reduce((sum,person)=>sum+person.unread,0);
+      button.textContent='';
+      const dot=document.createElement('span');
+      dot.className='presence-dot';
+      dot.setAttribute('aria-hidden','true');
+      button.append(dot,' Online',count);
+      if(unread)button.append(` · ${unread} neu`);
+      lastPeople=snapshot;
+    }
+    status.textContent=names.length||incoming.length?'':'Ausser dir ist gerade niemand online.';
+    if(!data.chat&&peer)closeChat();
+  }
 
   async function refresh(){
     if (document.hidden || polling) return;
     polling = true;
     try {
-      const { names } = await api('/api/presence', 'POST', {});
+      showPeople(await api('/api/presence', 'POST', {}));
       lastSuccess = Date.now();
-      const snapshot = JSON.stringify(names);
-      if (snapshot !== lastNames) {
-        list.innerHTML = names.map(name => `<li><span class="presence-dot" aria-hidden="true"></span>${esc(name)}</li>`).join('');
-        count.textContent = names.length ? ` ${names.length}` : '';
-        lastNames = snapshot;
-      }
-      status.textContent = names.length ? '' : 'Ausser dir ist gerade niemand online.';
     } catch {
       if (Date.now() - lastSuccess >= 75_000) {
         list.replaceChildren();
         count.textContent = '';
-        lastNames = undefined;
+        lastPeople = undefined;
         status.textContent = 'Der Online-Status ist gerade nicht verfügbar.';
       }
     } finally {
       polling = false;
     }
   }
+
+  async function loadThread(action='read', text){
+    if(!peer)return;
+    const selected=peer;
+    const request=++threadRequest;
+    try{
+      const data=await api('/api/group-chat','POST',{peerId:selected,action,...(text&&{message:text})},false);
+      if(peer!==selected||request!==threadRequest)return;
+      chat.querySelector('h3').textContent='Chat mit '+data.name;
+      const signature=data.messages.map(message=>message.id).join(',');
+      if(signature!==lastThread){
+        messages.innerHTML=data.messages.map(message=>`<li class="${message.mine?'own':''}">${esc(message.text)}</li>`).join('');
+        messages.scrollTop=messages.scrollHeight;
+        lastThread=signature;
+      }
+      chatStatus.textContent='';
+      if(action==='send')form.reset();
+      refresh();
+    }catch(error){
+      if(peer===selected&&request===threadRequest)chatStatus.textContent=error.message;
+    }
+  }
+
+  list.onclick=event=>{
+    const target=event.target.closest('[data-chat-peer]');
+    if(!target||sending)return;
+    closeChat();
+    peer=target.dataset.chatPeer;
+    chat.hidden=false;
+    chat.querySelector('h3').textContent='Chat';
+    loadThread();
+    form.elements.message.focus();
+  };
+  chat.querySelector('[data-close-chat]').onclick=()=>{closeChat();button.focus();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const text=form.elements.message.value.trim();
+    if(!text||sending)return;
+    sending=true;
+    const submit=form.querySelector('button');
+    submit.disabled=true;
+    try{await loadThread('send',text);}
+    finally{sending=false;submit.disabled=false;}
+  };
 
   function show(open){
     panel.hidden = !open;
@@ -62,5 +153,9 @@
   });
   document.addEventListener('visibilitychange', refresh);
   setInterval(refresh, 25000);
+  setInterval(()=>{
+    if(!document.hidden&&!panel.hidden&&peer&&!sending)loadThread();
+    else if(!document.hidden&&!panel.hidden)refresh();
+  },4000);
   refresh();
 })();

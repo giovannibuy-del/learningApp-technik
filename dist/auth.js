@@ -487,7 +487,8 @@ function groupAppearanceEditor(groups){
          <option value="">Allgemeiner Milo (${miloStyles[state.settings.milo]})</option>
          ${options(miloStyles,state.settings.images.neutral?null:'custom')}
        </select>
-       <button class="primary" type="submit">Gruppendarstellung speichern</button>
+       <label class="choice"><input type="checkbox" name="chat"> Direktchat für diese Gruppe aktivieren</label>
+       <button class="primary" type="submit">Gruppeneinstellungen speichern</button>
      </fieldset>
    </form>
    <section class="group-preview" aria-label="Vorschau" data-preview-theme="glass">
@@ -504,7 +505,7 @@ function groupAppearanceEditor(groups){
 function mountGroupAppearanceEditor(){
  const form=document.querySelector('#group-appearance-form');
  if(!form)return;
- const {groupId,theme,milo}=form.elements;
+ const {groupId,theme,milo,chat}=form.elements;
  const fieldset=form.querySelector('fieldset');
  const preview=form.parentElement.querySelector('.group-preview');
  const image=preview.querySelector('img');
@@ -533,6 +534,7 @@ function mountGroupAppearanceEditor(){
    const appearance=state.settings.groupAppearance[groupId.value];
    theme.value=appearance?.theme??'';
    milo.value=appearance?.milo??'';
+   chat.checked=appearance?.chat===true;
    showPreview();
  };
  form.onsubmit=async event=>{
@@ -545,7 +547,8 @@ function mountGroupAppearanceEditor(){
    const entry={};
    if(theme.value)entry.theme=theme.value;
    if(milo.value)entry.milo=milo.value;
-   if(entry.theme||entry.milo)groups[groupId.value]=entry;
+   if(chat.checked)entry.chat=true;
+   if(entry.theme||entry.milo||entry.chat)groups[groupId.value]=entry;
    else delete groups[groupId.value];
    state.settings={...previous,groupAppearance:groups};
    try{
