@@ -5,13 +5,34 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const text=(value,max=100)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
 const emailOK=value=>typeof value==='string'&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const uuid=()=>crypto.randomUUID();
-const signature=course=>JSON.stringify(course.chapters.map(c=>c.format!==undefined?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
+const signature=course=>JSON.stringify(course.chapters.map(c=>c.format==='calculation'?[c.question,c.answers,c.format,c.givens,c.diagram]:c.format!==undefined?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
 function page(title,message,status=200){return new Response(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumio · Anmeldung</title><style>body{margin:0;background:linear-gradient(130deg,#dce7c4,#faf0cb);color:#314a2c;min-height:100vh;display:grid;place-items:center;font:16px system-ui}main{max-width:400px;margin:20px;padding:40px;border:1px solid white;border-radius:28px;background:#ffffeabf;box-shadow:0 20px 70px #314a2c18}h1{font-size:28px}p{line-height:1.7}a{display:inline-block;background:#54763f;color:white;padding:14px 20px;border-radius:12px;text-decoration:none;margin-top:14px}small{display:block;color:#72835e;margin-top:25px}</style><main><b>❧ lumio.</b><h1>${title}</h1><p>${message}</p><a href="/signin-with-chatgpt?return_to=%2F" target="_top">Mit ChatGPT anmelden →</a><small>Dein Lernraum ist nur nach Anmeldung zugänglich.</small></main></html>`,{status,headers:{...security,'Content-Type':'text/html; charset=utf-8'}})}
 function validAnswerImage(answer){
  return answer && typeof answer.id==='string' && /^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(answer.id)
    && typeof answer.alt==='string' && answer.alt.length<=160;
 }
+function calculationNumber(value){
+ const normalized=typeof value==='string'?value.trim().replace(',','.'): '';
+ return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)?Number(normalized):NaN;
+}
+function validCalculation(chapter){
+ const label=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
+ return Array.isArray(chapter.answers)&&chapter.answers.length>=1&&chapter.answers.length<=10
+   && chapter.answers.every(item=>item&&label(item.label,100)&&typeof item.unit==='string'&&item.unit.length<=24
+     &&Number.isFinite(item.value)&&Number.isFinite(item.tolerance)&&item.tolerance>=0)
+   &&Array.isArray(chapter.givens)&&chapter.givens.length<=10&&chapter.givens.every(line=>label(line,160))
+   &&(!chapter.diagram||validAnswerImage(chapter.diagram))&&chapter.correct===0;
+}
+function validCalculationInput(value,count){
+ return Array.isArray(value)&&value.length===count&&value.every(item=>
+   typeof item==='string'&&item.length<=50&&Number.isFinite(calculationNumber(item)));
+}
+function calculationMatches(value,item){
+ const number=calculationNumber(value);
+ return Math.abs(number-item.value)<=item.tolerance+Number.EPSILON*Math.max(Math.abs(number),Math.abs(item.value));
+}
 function validQuestion(c){
+ if(c.format==='calculation')return validCalculation(c);
  const fill=c.format==='fill';
  const image=c.format==='image';
  return (fill||image||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
@@ -78,11 +99,15 @@ function validMiloQuips(quips) {
 }
 function validCompanion(c){return c&&Array.isArray(c.tips)&&c.tips.length>=1&&c.tips.length<=30&&c.tips.every(t=>text(t,240))&&validMiloQuips(c.quips)&&Number.isInteger(c.interval)&&c.interval>=10&&c.interval<=120}
 async function solutionRevision(chapter) {
- const content = JSON.stringify([chapter.question, chapter.format ?? 'choice', chapter.answers, chapter.correct]);
+ const content = JSON.stringify([chapter.question, chapter.format ?? 'choice', chapter.answers, chapter.correct, ...(chapter.format==='calculation'?[chapter.givens,chapter.diagram]:[])]);
  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 function checkAnswer(chapter, value){
+ if(chapter.format==='calculation'){
+   if(!validCalculationInput(value,chapter.answers.length))fail(400,'Gib für jede gesuchte Grösse eine gültige Zahl ein.');
+   return {answer:value,right:chapter.answers.every((item,index)=>calculationMatches(value[index],item))};
+ }
  const fill=chapter.format==='fill';
  if(fill ? !text(value,200) : !Number.isInteger(value)||value<0||value>=chapter.answers.length)fail(400,'Ungültige Antwort.');
  const answer=fill?value.trim().normalize('NFC'):value;
@@ -145,7 +170,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
    return {students:[...byMember.values()]};
  }
- async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='calculation'){c.answers=c.answers.map(({label,unit})=>({label,unit}));c.correct=-1}else if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right)c.explanation=''});return {id:t.id,course,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
  const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
@@ -224,19 +249,20 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
          const allowed = await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();
          const topicIds = new Set(allowed.results.map(row=>row.topic_id));
          const visibleImage = data.topics.some(topic=>topicIds.has(topic.id)&&topic.course.chapters.some(chapter=>
-           chapter.format==='image'&&chapter.answers.some(answer=>answer.id===id)));
+           (chapter.format==='image'&&chapter.answers.some(answer=>answer.id===id))||(chapter.format==='calculation'&&chapter.diagram?.id===id)));
          if(!visibleImage){
            const duel = await db.prepare(`
              SELECT 1 FROM duels d JOIN json_each(d.data,'$.questions') q
-             JOIN json_each(q.value,'$.answers') a
+             LEFT JOIN json_each(q.value,'$.answers') a
              WHERE d.group_id=? AND (d.challenger_id=? OR d.opponent_id=?)
-               AND d.status IN ('countdown','playing','feedback') AND json_extract(q.value,'$.format')='image'
-               AND json_extract(CASE WHEN a.type='object' THEN a.value END,'$.id')=?
+               AND d.status IN ('countdown','playing','feedback')
+               AND ((json_extract(q.value,'$.format')='image' AND json_extract(CASE WHEN a.type='object' THEN a.value END,'$.id')=?)
+                OR (json_extract(q.value,'$.format')='calculation' AND json_extract(q.value,'$.diagram.id')=?))
                AND NOT EXISTS (
                  SELECT 1 FROM json_each(COALESCE(json_extract(d.data,'$.topicIds'),json_array(d.topic_id))) t
                  WHERE NOT EXISTS (SELECT 1 FROM topic_assignments ta WHERE ta.group_id=d.group_id AND ta.topic_id=t.value)
                ) LIMIT 1
-           `).bind(user.group_id||'',user.id,user.id,id).first();
+           `).bind(user.group_id||'',user.id,user.id,id,id).first();
            if(!duel)fail(404,'Datei nicht gefunden.');
          }
        }
@@ -275,7 +301,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    if (!previousImages.includes(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Milo-Datei fehlt auf diesem Server.');
  }
  const answerImages = topics => new Set(topics.flatMap(topic=>topic.course.chapters
-   .filter(chapter=>chapter.format==='image').flatMap(chapter=>chapter.answers.map(answer=>answer.id))));
+   .flatMap(chapter=>chapter.format==='image'?chapter.answers.map(answer=>answer.id):chapter.format==='calculation'&&chapter.diagram?[chapter.diagram.id]:[])));
  const oldAnswerImages=answerImages(old.data.topics);
  for(const id of answerImages(b.topics)){
    if(!oldAnswerImages.has(id)&&(!env.mediaExists||!await env.mediaExists(id)))fail(400,'Ein Antwortbild fehlt auf diesem Server.');
@@ -323,7 +349,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      `).bind(user.id, b.topicId, b.chapter, await solutionRevision(chapter), Date.now()).run();
    }
    return json({
-     answers: chapter.format === 'fill' ? chapter.answers : [chapter.answers[chapter.correct]],
+     answers: ['fill','calculation'].includes(chapter.format) ? chapter.answers : [chapter.answers[chapter.correct]],
      explanation: chapter.explanation
    });
  }

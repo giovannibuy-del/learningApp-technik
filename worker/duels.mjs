@@ -29,7 +29,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const { data } = row;
     row.status = 'playing';
     data.startedAt = at;
-    data.deadline = at + (data.questions[data.round].format === 'fill' ? 45000 : 25000);
+    data.deadline = at + (data.questions[data.round].format === 'calculation' ? 120000 : data.questions[data.round].format === 'fill' ? 45000 : 25000);
   }
 
   function reveal(row, at) {
@@ -103,11 +103,11 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const responses = data.responses[data.round];
     const player = ids(row).indexOf(user.id);
     if (['playing', 'feedback'].includes(row.status)) {
-      const { title, question, format, answers, correct, explanation, language } = data.questions[data.round];
-      output.question = { title, text: question, format, language: language ?? data.language, options: format === 'fill' ? [] : answers };
+      const { title, question, format, answers, correct, explanation, language, givens, diagram } = data.questions[data.round];
+      output.question = { title, text: question, format, language: language ?? data.language, options: format === 'fill' ? [] : format==='calculation'?answers.map(({label,unit})=>({label,unit})):answers, givens, diagram };
       output.answered = responses[player] !== null;
       if (row.status === 'feedback') {
-        output.solution = { answer: answers[correct], explanation, results: responses.map(answer => answer?.right ?? null) };
+        output.solution = { answer: format==='calculation'?answers:answers[correct], explanation, results: responses.map(answer => answer?.right ?? null) };
       }
     }
     return output;
@@ -130,8 +130,8 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const { data: catalog } = await dataset(db);
     const topics = catalog.topics.filter(topic => selected.includes(topic.id) && isPractice(topic));
     if (topics.length !== selected.length) fail(400, 'Wähle freigegebene HTML- oder CSS-Lernpfade.');
-    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, format, answers, correct, explanation }) =>
-      ({ title, question, format, answers, correct, explanation, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
+    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, format, answers, correct, explanation, givens, diagram }) =>
+      ({ title, question, format, answers, correct, explanation, givens, diagram, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
     for(let index=questions.length-1;index>0;index--){
       const swapIndex=Math.floor(Math.random()*(index+1));
       [questions[index],questions[swapIndex]]=[questions[swapIndex],questions[index]];

@@ -8,14 +8,35 @@ function validAnswerImage(answer){
  return answer && typeof answer.id==='string' && /^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(answer.id)
    && typeof answer.alt==='string' && answer.alt.length<=160;
 }
+function calculationNumber(value){
+ const normalized=typeof value==='string'?value.trim().replace(',','.'): '';
+ return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)?Number(normalized):NaN;
+}
+function validCalculation(chapter){
+ const label=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
+ return Array.isArray(chapter.answers)&&chapter.answers.length>=1&&chapter.answers.length<=10
+   && chapter.answers.every(item=>item&&label(item.label,100)&&typeof item.unit==='string'&&item.unit.length<=24
+     &&Number.isFinite(item.value)&&Number.isFinite(item.tolerance)&&item.tolerance>=0)
+   &&Array.isArray(chapter.givens)&&chapter.givens.length<=10&&chapter.givens.every(line=>label(line,160))
+   &&(!chapter.diagram||validAnswerImage(chapter.diagram))&&chapter.correct===0;
+}
+function validCalculationInput(value,count){
+ return Array.isArray(value)&&value.length===count&&value.every(item=>
+   typeof item==='string'&&item.length<=50&&Number.isFinite(calculationNumber(item)));
+}
+function calculationMatches(value,item){
+ const number=calculationNumber(value);
+ return Math.abs(number-item.value)<=item.tolerance+Number.EPSILON*Math.max(Math.abs(number),Math.abs(item.value));
+}
 function validQuestion(c){
+ if(c.format==='calculation')return validCalculation(c);
  const fill=c.format==='fill';
  const image=c.format==='image';
  return (fill||image||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
    &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>image?validAnswerImage(a):typeof a==='string'&&a.trim()&&a.length<=(fill?200:2000))
    &&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<c.answers.length&&(!fill||c.correct===0);
 }
-function validTopic(s,max=12){return s&&s.course&&typeof s.course.title==='string'&&s.course.title.trim().length>0&&(typeof gameRules==='undefined'||gameRules.validateConfig(s.course.game))&&Array.isArray(s.course.chapters)&&s.course.chapters.length>0&&s.course.chapters.length<=(s.course.kind==='html-practice'?5:max)&&s.course.chapters.every(c=>typeof c.title==='string'&&typeof c.subtitle==='string'&&typeof c.content==='string'&&typeof c.question==='string'&&validQuestion(c)&&typeof c.explanation==='string'&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||/^data:image\/(png|jpeg|webp|gif);base64,/.test(c.image)))&&Array.isArray(s.done)&&new Set(s.done).size===s.done.length&&s.done.every(i=>Number.isInteger(i)&&i>=0&&i<s.course.chapters.length)&&Number.isInteger(s.current)&&s.current>=0&&s.current<s.course.chapters.length&&s.answers&&typeof s.answers==='object'&&!Array.isArray(s.answers)&&Object.entries(s.answers).every(([i,a])=>/^\d+$/.test(i)&&Number(i)<s.course.chapters.length&&(s.course.chapters[i]?.format==='fill'?typeof a==='string'&&a.trim()&&a.length<=200:Number.isInteger(a)&&a>=0&&a<(s.course.chapters[i]?.answers.length||0)))}
+function validTopic(s,max=12){return s&&s.course&&typeof s.course.title==='string'&&s.course.title.trim().length>0&&(typeof gameRules==='undefined'||gameRules.validateConfig(s.course.game))&&Array.isArray(s.course.chapters)&&s.course.chapters.length>0&&s.course.chapters.length<=(s.course.kind==='html-practice'?5:max)&&s.course.chapters.every(c=>typeof c.title==='string'&&typeof c.subtitle==='string'&&typeof c.content==='string'&&typeof c.question==='string'&&validQuestion(c)&&typeof c.explanation==='string'&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||/^data:image\/(png|jpeg|webp|gif);base64,/.test(c.image)))&&Array.isArray(s.done)&&new Set(s.done).size===s.done.length&&s.done.every(i=>Number.isInteger(i)&&i>=0&&i<s.course.chapters.length)&&Number.isInteger(s.current)&&s.current>=0&&s.current<s.course.chapters.length&&s.answers&&typeof s.answers==='object'&&!Array.isArray(s.answers)&&Object.entries(s.answers).every(([i,a])=>/^\d+$/.test(i)&&Number(i)<s.course.chapters.length&&(s.course.chapters[i]?.format==='calculation'?validCalculationInput(a,s.course.chapters[i].answers.length):s.course.chapters[i]?.format==='fill'?typeof a==='string'&&a.trim()&&a.length<=200:Number.isInteger(a)&&a>=0&&a<(s.course.chapters[i]?.answers.length||0)))}
 function validMiloQuips(quips){
  return quips === undefined || (!!quips && typeof quips === 'object' && !Array.isArray(quips) &&
    Object.entries(quips).every(([id, lines]) => ['breadboard','multimeter','html','oscilloscope'].includes(id) &&
@@ -227,7 +248,21 @@ function imageQuizChoices(options,selected){
      ${answerImageMarkup(option,index)}
    </label>`).join('')}</fieldset>`;
 }
+function calculationContext(chapter){
+ return `${chapter.diagram?answerImageMarkup(chapter.diagram):''}
+   ${chapter.givens?.length?`<ul class="calculation-givens">${chapter.givens.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:''}`;
+}
+function calculationFields(answers,values){
+ return `<fieldset class="calculation-fields"><legend>Gesuchte Werte</legend>
+   ${answers.map(({label,unit},index)=>`<label>${esc(label)}${unit?` [${esc(unit)}]`:''}
+     <input name="calculation" inputmode="decimal" maxlength="50" required value="${esc(values?.[index])}">
+   </label>`).join('')}</fieldset>`;
+}
+function calculationSolution(answers){
+ return `<ul>${answers.map(item=>`<li>${esc(item.label)} = ${esc(item.value)} ${esc(item.unit)}</li>`).join('')}</ul>`;
+}
 function quizFields(chapter, answer, language='HTML'){
+ if(chapter.format==='calculation')return calculationContext(chapter)+calculationFields(chapter.answers,answer);
  if(chapter.format==='image')return imageQuizChoices(chapter.answers,answer);
  if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden ${language}-Teil eingeben</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
@@ -384,10 +419,10 @@ async function showLessonSolution(event) {
    const topic=state.topics[state.activeTopic],index=state.current,chapter=topic.course.chapters[index];
    const solution=serverMode
      ? await api('/api/solution','POST',{topicId:topic.id,chapter:index},false)
-     : {answers:chapter.format==='fill'?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation};
+     : {answers:['fill','calculation'].includes(chapter.format)?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation};
    if(!button.isConnected)return;
    output.innerHTML=`<strong>${solution.answers.length===1?'Lösung':'Akzeptierte Lösungen'}</strong>
-     <ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>
+     ${chapter.format==='calculation'?calculationSolution(solution.answers):`<ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>`}
      <p>${esc(solution.explanation)}</p>`;
    button.textContent='Lösung ausblenden';
    button.setAttribute('aria-expanded','true');
@@ -466,18 +501,20 @@ function review(){if(technicalEdition)return technicalReview();const completed=s
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
  const image=chapter.format==='image';
+ const calculation=chapter.format==='calculation';
  return `<label for="quiz-format">Aufgabenformat</label>
  <select id="quiz-format" name="format">
-   <option value="choice" ${fill||image?'':'selected'}>Auswahl · 2 bis 5 Antworten</option>
+   <option value="choice" ${fill||image||calculation?'':'selected'}>Auswahl · 2 bis 5 Antworten</option>
    ${serverMode?`<option value="image" ${image?'selected':''}>Bildauswahl · 2 bis 5 Bilder</option>`:''}
+   ${serverMode?`<option value="calculation" ${calculation?'selected':''}>Elektrotechnik · Berechnung</option>`:''}
    <option value="fill" ${fill?'selected':''}>Lückentext</option>
  </select>
- <fieldset id="editor-choice" ${fill||image?'hidden disabled':''}>
+ <fieldset id="editor-choice" ${fill||image||calculation?'hidden disabled':''}>
    <legend>Auswahlantworten · eine richtige Antwort markieren</legend>
    ${Array.from({length:5},(_,index)=>`<div class="answer-edit">
      <input type="radio" name="correct" value="${index}" ${!fill&&chapter.correct===index?'checked':''}
        required aria-label="Antwort ${index+1} als richtig markieren">
-     <input name="answer${index}" value="${fill||image?'':esc(chapter.answers[index])}"
+     <input name="answer${index}" value="${fill||image||calculation?'':esc(chapter.answers[index])}"
        ${index<2?'required':''} maxlength="2000" aria-label="Antwort ${index+1}">
    </div>`).join('')}
  </fieldset>
@@ -494,6 +531,18 @@ function editorQuizFields(chapter){
        ${answer?`<label><input type="checkbox" name="removeAnswerImage${index}"> Bild entfernen</label>`:''}
      </div>`;
    }).join('')}
+ </fieldset>
+ <fieldset id="editor-calculation" ${calculation?'':'hidden disabled'}>
+   <legend>Schema und Berechnung</legend>
+   <label>Schaltplan (PNG, JPG oder GIF bis 5 MB) <input type="file" name="diagram" accept="image/png,image/jpeg,image/gif"></label>
+   ${chapter.diagram?answerImageMarkup(chapter.diagram)+'<label><input type="checkbox" name="removeDiagram"> Schaltplan entfernen</label>':''}
+   <label>Beschreibung des Schaltplans <input name="diagramAlt" maxlength="160" value="${esc(chapter.diagram?.alt)}"></label>
+   <label>Bis zu 10 Bauteile oder Vorgaben · je eine Zeile
+     <textarea name="givens" placeholder="R1 = 330 Ω&#10;D1 mit U_F = 0,7 V">${esc(chapter.givens?.join('\n'))}</textarea>
+   </label>
+   <label>Gesuchte Werte · je eine Zeile als Grösse | Einheit | Sollwert | Toleranz
+     <textarea name="calculationTargets" required placeholder="Diodenstrom | mA | 13,03 | 0,05&#10;Kondensatorspannung nach 2τ | V | 4,32 | 0,01">${calculation?esc(chapter.answers.map(item=>[item.label,item.unit,item.value,item.tolerance].join(' | ')).join('\n')):''}</textarea>
+   </label>
  </fieldset>
  <fieldset id="editor-fill" ${fill?'':'hidden disabled'}>
    <legend>Lückentext</legend>
@@ -525,6 +574,19 @@ async function readEditorImageAnswers(fields,old){
    answers.push({id,alt:option.alt});
  }
  return {format:'image',answers,correct};
+}
+async function readEditorCalculation(fields,old){
+ const lines=value=>String(value??'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ const answers=lines(fields.get('calculationTargets')).map(line=>{
+   const [label,unit,value,tolerance,...extra]=line.split('|').map(field=>field.trim());
+   return extra.length?null:{label,unit,value:calculationNumber(value),tolerance:calculationNumber(tolerance)};
+ });
+ const result={format:'calculation',answers,correct:0,givens:lines(fields.get('givens'))};
+ if(!validCalculation(result))throw new Error('Prüfe die Vorgaben und die gesuchten Werte. Verwende je eine Zeile pro Eintrag und eine Toleranz ab null.');
+ const file=fields.get('diagram');
+ const id=file?.name?await uploadSiteImage(file,true):!fields.has('removeDiagram')?old.diagram?.id:null;
+ if(id)result.diagram={id,alt:String(fields.get('diagramAlt')??'').trim()};
+ return result;
 }
 function newTopicForm(){return `<form id="new-topic" class="topic-create"><label for="topic-title">Weiteren Oberbegriff anlegen</label><input id="topic-title" name="topicTitle" placeholder="z. B. Biodiversität" required maxlength="100"><button class="secondary" type="submit">+ Oberbegriff anlegen</button></form>`}
 function bindNewTopicForm(){
@@ -740,7 +802,7 @@ async function readEditorVideo(form, old) {
 function mountEditorForm(form) {
  const format=document.querySelector('#quiz-format');
  format.onchange=()=>{
-   for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image']]){
+   for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image'],['editor-calculation','calculation']]){
      const fieldset=document.querySelector('#'+id);
      fieldset.disabled=fieldset.hidden=format.value!==value;
    }
@@ -776,14 +838,17 @@ function mountEditorForm(form) {
    const fields=new FormData(form),file=document.querySelector('#image').files[0];
    let image=fields.get('removeImage')?undefined:old.image;
    const usesImages=fields.get('format')==='image';
+   const usesCalculation=fields.get('format')==='calculation';
    const updated={
-     ...old, ...(usesImages?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
+     ...old, ...(usesImages||usesCalculation?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
      content:fields.get('content').trim(), question:fields.get('question').trim(),
      explanation:fields.get('explanation').trim(), minutes:Number(fields.get('minutes'))
    };
    if(fields.get('format')==='choice')delete updated.format;
+   delete updated.diagram;
+   delete updated.givens;
    const courseTitle=fields.get('courseTitle').trim();
-   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||(!usesImages&&!validQuestion(updated))||!updated.explanation||!courseTitle) {
+   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||(!usesImages&&!usesCalculation&&!validQuestion(updated))||!updated.explanation||!courseTitle) {
      return toast('Bitte alle Felder ausfüllen und die richtigen Antworten prüfen.');
    }
    const button=form.querySelector('button[type="submit"]');
@@ -791,6 +856,7 @@ function mountEditorForm(form) {
    button.disabled=true;
    try {
      if(usesImages)Object.assign(updated,await readEditorImageAnswers(fields,old));
+     if(usesCalculation)Object.assign(updated,await readEditorCalculation(fields,old));
      if(file) {
        if(file.size>1024*1024)throw new Error('Das Bild ist zu gross. Bitte maximal 1 MB.');
        if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))throw new Error('Bitte ein unterstütztes Bildformat wählen.');
@@ -878,9 +944,9 @@ if(typeof learningGames!=='undefined'){
  if(replay)replay.onclick=learningGames.open;
 }
 document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
-const a=item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
+const a=item.format==='calculation'?new FormData(q).getAll('calculation'):item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
 if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');freshPractice=undefined;if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=learningTopicComplete(state.topics[state.activeTopic]);state.answers[state.current]=a;
-const correct=item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct;
+const correct=item.format==='calculation'?validCalculationInput(a,item.answers.length)&&item.answers.every((target,index)=>calculationMatches(a[index],target)):item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct;
 if(correct&&!state.done.includes(state.current))state.done.push(state.current);
 const practice=state.topics[state.activeTopic].practice??={};
 const attempt=practice[state.current]??={wrong:0,skips:0};

@@ -92,7 +92,7 @@ function duelDetails(game) {
     detail = '<p>Gleich erscheint die erste Frage.</p>';
   } else if (game.question) {
     const question = game.question;
-    const fields = question.format === 'fill'
+    const fields = question.format==='calculation'?calculationContext(question)+calculationFields(question.options):question.format === 'fill'
       ? '<label>Fehlenden Teil eingeben <input class="quiz-answer" name="answer" required maxlength="200" autocomplete="off" spellcheck="false" autocapitalize="off"></label>'
       : question.format==='image'?imageQuizChoices(question.options)
       : question.options.map((option, index) =>
@@ -100,13 +100,13 @@ function duelDetails(game) {
     detail = `<h3>Frage ${game.round}/${game.total} · ${esc(question.title)}</h3>
       <div class="question-prompt">${questionPrompt(question.text, question.language)}</div>`;
     if (game.solution) {
-      detail += `<div class="feedback" role="status"><p><strong>Lösung</strong> ${question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</p>
+      detail += `<div class="feedback" role="status"><div><strong>Lösung</strong> ${question.format==='calculation'?calculationSolution(game.solution.answer):question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</div>
         <p>${esc(game.solution.explanation)}</p><ul>${game.players.map((player, index) =>
           `<li>${esc(player.name)} · ${game.solution.results[index] === null ? 'Zeit abgelaufen' : game.solution.results[index] ? 'Richtig' : 'Falsch'}</li>`).join('')}</ul></div>`;
     } else if (game.answered) {
       detail += '<p role="status">Antwort gespeichert. Die Auflösung erscheint, sobald beide geantwortet haben oder die Zeit abläuft.</p>';
     } else {
-      detail += `<form data-purpose="answer" data-round="${game.round}" data-fill="${question.format === 'fill'}">
+      detail += `<form data-purpose="answer" data-round="${game.round}" data-format="${question.format??'choice'}">
         ${fields}<div class="lesson-actions"><button class="primary" type="submit">Antwort abgeben</button></div></form>`;
     }
   } else if (game.status === 'finished') {
@@ -205,7 +205,7 @@ function submitDuelForm(event) {
   }
   return sendDuelAction(button, '/api/duels/' + duelSelection, {
     action: 'answer', round: Number(form.dataset.round),
-    answer: form.dataset.fill === 'true' ? values.answer : Number(values.answer)
+    answer: form.dataset.format==='calculation'?new FormData(form).getAll('calculation'):form.dataset.format==='fill'?values.answer:Number(values.answer)
   });
 }
 

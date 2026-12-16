@@ -282,3 +282,27 @@ assert.deepEqual(imageSolution.answers,[pictureAnswers[1]]);
 ui.imageChapter=imageDraft.topics[0].course.chapters[0];
 assert.match(run('quizFields(imageChapter,1)'),/<img class="answer-image".*Schaltung B/);
 console.log('PASS: Bildauswahl speichern, anzeigen, auswerten und als Lösung öffnen.');
+
+const calculationDraft=await json('/api/state');
+const circuit=calculationDraft.topics.find(topic=>topic.id===imageTopic.id);
+const targets=[
+  {label:'Diodenstrom',unit:'mA',value:13.03,tolerance:0.05},
+  {label:'Kondensatorspannung nach 2τ',unit:'V',value:4.32,tolerance:0.01}
+];
+Object.assign(circuit.course.chapters[0],{
+  format:'calculation',correct:0,answers:targets,givens:['R1 = 330 Ω','D1: U_F = 0,7 V'],diagram:pictureAnswers[0]
+});
+await json('/api/state','owner','PUT',calculationDraft);
+const circuitState=await json('/api/state','learner');
+const publicQuestion=circuitState.topics[0].course.chapters[0];
+assert.deepEqual(publicQuestion.answers,targets.map(({label,unit})=>({label,unit})));
+assert.equal((await request('/api/quiz','learner','POST',{topicId:circuit.id,chapter:0,answer:['13 mA','4.32']})).status,400);
+const wrongCircuit=await json('/api/quiz','learner','POST',{topicId:circuit.id,chapter:0,answer:['13,02','4,25']});
+assert.equal(wrongCircuit.topics[0].practice[0].last,'wrong');
+const solvedCircuit=await json('/api/quiz','learner','POST',{topicId:circuit.id,chapter:0,answer:['13,02','4.33']});
+assert.equal(solvedCircuit.topics[0].practice[0].last,'right');
+assert.deepEqual((await json('/api/solution','learner','POST',{topicId:circuit.id,chapter:0})).answers,targets);
+ui.circuitQuestion=publicQuestion;
+assert.match(run('quizFields(circuitQuestion,["13,02","4.33"])'),/Kondensatorspannung nach 2τ \[V\]/);
+assert.match(run('quizFields(circuitQuestion)'),/R1 = 330 Ω/);
+console.log('PASS: Schema, Vorgaben, zwei Sollwerte, Dezimalkomma, Toleranz und Lösung.');
