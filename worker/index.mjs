@@ -58,7 +58,7 @@ function validOverview(overview) {
    && new Set(widgets).size === widgets.length
    && (overview.hero === undefined || validOverviewHero(overview.hero));
 }
-const themeChoices=['glass','graphite','midnight','nature','tron'];
+const themeChoices=['glass','graphite','midnight','nature','tron','orbit','scope'];
 const miloChoices=['animated','neutral','custom','cat'];
 function validGroupAppearance(groups,images){
  return groups && typeof groups==='object' && !Array.isArray(groups) && Object.keys(groups).length<=500 &&

@@ -69,7 +69,7 @@ function normalizeOverview(overview){
    : [...defaultOverviewSlots];
  return {slots,hero:normalizeOverviewHero(overview?.hero),timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
 }
-const appearanceThemes=['glass','graphite','midnight','nature','tron'];
+const appearanceThemes=['glass','graphite','midnight','nature','tron','orbit','scope'];
 const appearanceMilos=['animated','neutral','custom','cat'];
 function normalizeSiteSettings(settings){
  const groups=settings?.groupAppearance;
