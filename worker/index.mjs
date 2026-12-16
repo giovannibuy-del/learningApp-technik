@@ -281,7 +281,28 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    return json({ ok: true });
  }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
- if(url.pathname==='/api/state'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b||!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))fail(400,'Ungültige Lerninhalte.');const old=await dataset(db);
+ const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
+ if(groupAppearanceSave||(url.pathname==='/api/state'&&request.method==='PUT')){
+ requireAdmin();
+ const inputData=await input();
+ const old=await dataset(db);
+ let b=inputData;
+ if(groupAppearanceSave){
+   const {groupId,appearance}=inputData;
+   if(!text(groupId,100)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(groupId).first()) {
+     fail(400,'Bitte eine gültige Gruppe wählen.');
+   }
+   const defaults=old.data.settings??{theme:'glass',milo:'animated',images:{}};
+   const groups=new Map(Object.entries(defaults.groupAppearance??{}));
+   if(appearance===null)groups.delete(groupId);
+   else {
+     if(!validGroupAppearance({[groupId]:appearance},defaults.images))fail(400,'Ungültige Gruppeneinstellungen.');
+     groups.set(groupId,appearance);
+   }
+   b={...old.data,settings:{...defaults,groupAppearance:Object.fromEntries(groups)},version:old.version};
+ }else if(!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version)){
+   fail(400,'Ungültige Lerninhalte.');
+ }
  const settings = b.settings === undefined ? old.data.settings : b.settings;
  if (settings && typeof settings === 'object' && settings.groupAppearance === undefined && old.data.settings?.groupAppearance) {
    settings.groupAppearance = old.data.settings.groupAppearance;
@@ -320,7 +341,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        AND EXISTS (SELECT 1 FROM app_state WHERE id=1 AND version=?)`).bind(removed,b.version));
    }
  }
- writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(await visible(db,user))}
+ writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(groupAppearanceSave?{settings,version:b.version+1}:await visible(db,user))}
  if(url.pathname==='/api/learning-dashboard'&&request.method==='GET'){
    requireAdmin();
    return json(await learningDashboard(db));

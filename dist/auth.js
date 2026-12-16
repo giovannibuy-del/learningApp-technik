@@ -490,6 +490,7 @@ function groupAppearanceEditor(groups){
        </select>
        <label class="choice"><input type="checkbox" name="chat"> Direktchat für diese Gruppe aktivieren</label>
        <button class="primary" type="submit">Gruppeneinstellungen speichern</button>
+       <p id="group-appearance-status" role="status"></p>
      </fieldset>
    </form>
    <section class="group-preview" aria-label="Vorschau" data-preview-theme="glass">
@@ -509,6 +510,7 @@ function mountGroupAppearanceEditor(){
  const {groupId,theme,milo,chat}=form.elements;
  const fieldset=form.querySelector('fieldset');
  const preview=form.parentElement.querySelector('.group-preview');
+ const status=form.querySelector('#group-appearance-status');
  const image=preview.querySelector('img');
  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  function showPreview(){
@@ -528,9 +530,11 @@ function mountGroupAppearanceEditor(){
      image.src=source;
    }
  }
- theme.onchange=milo.onchange=showPreview;
+ theme.onchange=milo.onchange=()=>{status.textContent='';showPreview();};
+ chat.onchange=()=>{status.textContent='';};
  showPreview();
  groupId.onchange=()=>{
+   status.textContent='';
    fieldset.disabled=!groupId.value;
    const appearance=state.settings.groupAppearance[groupId.value];
    theme.value=appearance?.theme??'';
@@ -540,22 +544,34 @@ function mountGroupAppearanceEditor(){
  };
  form.onsubmit=async event=>{
    event.preventDefault();
-   const button=form.querySelector('button');
-   if(button.disabled||!groupId.value)return;
-   button.disabled=true;
-   const previous=state.settings;
-   const groups={...previous.groupAppearance};
+   if(fieldset.disabled||!groupId.value)return;
+   const id=groupId.value;
    const entry={};
    if(theme.value)entry.theme=theme.value;
    if(milo.value)entry.milo=milo.value;
    if(chat.checked)entry.chat=true;
-   if(entry.theme||entry.milo||entry.chat)groups[groupId.value]=entry;
-   else delete groups[groupId.value];
-   state.settings={...previous,groupAppearance:groups};
-   try{
-     await save();
-     if(!storageOK)state.settings=previous;
-   }finally{button.disabled=false;}
+   fieldset.disabled=groupId.disabled=true;
+   status.textContent='Wird gespeichert …';
+   const operation=saveQueue.then(async()=>{
+     try{
+       const data=await api('/api/groups/appearance','PUT',{
+         groupId:id,appearance:Object.keys(entry).length?entry:null
+       });
+       state.settings=normalizeSiteSettings(data.settings);
+       serverVersion=data.version;
+       const lastPayload=JSON.parse(lastServerContent);
+       lastPayload.settings=state.settings;
+       lastServerContent=JSON.stringify(lastPayload);
+       groupId.onchange();
+       status.textContent='Gruppeneinstellungen gespeichert.';
+     }catch(error){
+       status.textContent='Nicht gespeichert. '+error.message;
+     }finally{
+       fieldset.disabled=groupId.disabled=false;
+     }
+   });
+   saveQueue=operation;
+   await operation;
  };
 }
 
