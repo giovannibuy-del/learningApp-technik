@@ -259,3 +259,26 @@ assert.deepEqual(
 assert.equal(cssDb.prepare("SELECT count(*) AS count FROM topic_assignments WHERE group_id = 'other'").get().count, 0);
 cssDb.close();
 console.log('PASS: 20 CSS-Aufgaben, 9 Lückentexte, bestehender Katalog und einmalige Kursfreigabe.');
+
+const imageDraft=await json('/api/state');
+const imageTopic=imageDraft.topics[0];
+const pictureAnswers=[
+  {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png',alt:'Schaltung A'},
+  {id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg',alt:'Schaltung B'}
+];
+Object.assign(imageTopic.course.chapters[0],{format:'image',answers:pictureAnswers,correct:1});
+assert.equal((await request('/api/state','owner','PUT',imageDraft)).status,400);
+env.mediaExists=id=>pictureAnswers.some(image=>image.id===id);
+await json('/api/state','owner','PUT',imageDraft);
+await json('/api/assignments','owner','PUT',{groupId:group,topicIds:[imageTopic.id]});
+const studentImageState=await json('/api/state','learner');
+assert.equal(studentImageState.topics[0].course.chapters[0].correct,-1);
+assert.deepEqual(studentImageState.topics[0].course.chapters[0].answers,pictureAnswers);
+assert.equal((await request('/api/media-access?id='+pictureAnswers[0].id,'learner')).status,200);
+const imageResult=await json('/api/quiz','learner','POST',{topicId:imageTopic.id,chapter:0,answer:1});
+assert(imageResult.topics[0].done.includes(0));
+const imageSolution=await json('/api/solution','learner','POST',{topicId:imageTopic.id,chapter:0});
+assert.deepEqual(imageSolution.answers,[pictureAnswers[1]]);
+ui.imageChapter=imageDraft.topics[0].course.chapters[0];
+assert.match(run('quizFields(imageChapter,1)'),/<img class="answer-image".*Schaltung B/);
+console.log('PASS: Bildauswahl speichern, anzeigen, auswerten und als Lösung öffnen.');

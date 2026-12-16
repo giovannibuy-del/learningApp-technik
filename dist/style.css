@@ -84,3 +84,12 @@ button.danger-button:hover { background: #fff0f0; }
 .duel-topic-picker {min-width:0;max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}
 .duel-form .duel-topic-picker label {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 .duel-form .duel-topic-picker input[type=checkbox] {width:auto;flex:none}
+
+.image-quiz-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;min-width:0;border:0;margin:8px 0;padding:0}
+.image-quiz-options legend {margin-bottom:5px}
+.image-quiz-options .image-quiz-choice {display:flex;align-items:flex-start;gap:6px;min-width:0;margin:0}
+.image-quiz-choice input[type=radio] {flex:none}
+.answer-image {display:block;width:100%;min-width:0;max-height:240px;object-fit:contain;border-radius:6px}
+.image-answer-edit {display:grid;gap:5px;margin:10px 0;padding:8px;border:1px solid var(--line);border-radius:10px}
+.image-answer-edit .answer-image,.lesson-solution .answer-image,.feedback .answer-image {max-width:260px}
+.image-answer-edit input[type=file] {max-width:100%}

@@ -4,10 +4,15 @@ const initial={title:'Klima verstehen. Zukunft gestalten.',chapters:[{title:'Gru
 const KEY='lumio-learning-v1';
 const isPractice = course => ['html-practice','css-practice'].includes(course.kind);
 const chapterLimit = course => isPractice(course)?5:12;
+function validAnswerImage(answer){
+ return answer && typeof answer.id==='string' && /^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(answer.id)
+   && typeof answer.alt==='string' && answer.alt.length<=160;
+}
 function validQuestion(c){
  const fill=c.format==='fill';
- return (fill||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
-   &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>typeof a==='string'&&a.trim()&&a.length<=(fill?200:2000))
+ const image=c.format==='image';
+ return (fill||image||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
+   &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>image?validAnswerImage(a):typeof a==='string'&&a.trim()&&a.length<=(fill?200:2000))
    &&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<c.answers.length&&(!fill||c.correct===0);
 }
 function validTopic(s,max=12){return s&&s.course&&typeof s.course.title==='string'&&s.course.title.trim().length>0&&(typeof gameRules==='undefined'||gameRules.validateConfig(s.course.game))&&Array.isArray(s.course.chapters)&&s.course.chapters.length>0&&s.course.chapters.length<=(s.course.kind==='html-practice'?5:max)&&s.course.chapters.every(c=>typeof c.title==='string'&&typeof c.subtitle==='string'&&typeof c.content==='string'&&typeof c.question==='string'&&validQuestion(c)&&typeof c.explanation==='string'&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||/^data:image\/(png|jpeg|webp|gif);base64,/.test(c.image)))&&Array.isArray(s.done)&&new Set(s.done).size===s.done.length&&s.done.every(i=>Number.isInteger(i)&&i>=0&&i<s.course.chapters.length)&&Number.isInteger(s.current)&&s.current>=0&&s.current<s.course.chapters.length&&s.answers&&typeof s.answers==='object'&&!Array.isArray(s.answers)&&Object.entries(s.answers).every(([i,a])=>/^\d+$/.test(i)&&Number(i)<s.course.chapters.length&&(s.course.chapters[i]?.format==='fill'?typeof a==='string'&&a.trim()&&a.length<=200:Number.isInteger(a)&&a>=0&&a<(s.course.chapters[i]?.answers.length||0)))}
@@ -212,7 +217,18 @@ const training=['HTML','CSS'].flatMap(language=>{
 return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
   : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+function answerImageMarkup(answer,index=0){
+ return validAnswerImage(answer)?`<img class="answer-image" src="/api/media/${answer.id}" alt="${esc(answer.alt||`Bild ${index+1}`)}">`:'';
+}
+function imageQuizChoices(options,selected){
+ return `<fieldset class="image-quiz-options"><legend>Wähle das richtige Bild.</legend>
+   ${options.map((option,index)=>`<label class="choice image-quiz-choice">
+     <input type="radio" name="answer" value="${index}" ${selected===index?'checked':''} required>
+     ${answerImageMarkup(option,index)}
+   </label>`).join('')}</fieldset>`;
+}
 function quizFields(chapter, answer, language='HTML'){
+ if(chapter.format==='image')return imageQuizChoices(chapter.answers,answer);
  if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden ${language}-Teil eingeben</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
    autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(answer)}">`;
@@ -371,7 +387,7 @@ async function showLessonSolution(event) {
      : {answers:chapter.format==='fill'?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation};
    if(!button.isConnected)return;
    output.innerHTML=`<strong>${solution.answers.length===1?'Lösung':'Akzeptierte Lösungen'}</strong>
-     <ul>${solution.answers.map(answer=>`<li><code>${esc(answer)}</code></li>`).join('')}</ul>
+     <ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>
      <p>${esc(solution.explanation)}</p>`;
    button.textContent='Lösung ausblenden';
    button.setAttribute('aria-expanded','true');
@@ -449,19 +465,35 @@ function course(){if(technicalEdition)return technicalCourse();const i=state.cur
 function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
+ const image=chapter.format==='image';
  return `<label for="quiz-format">Aufgabenformat</label>
  <select id="quiz-format" name="format">
-   <option value="choice" ${fill?'':'selected'}>Auswahl · 2 bis 5 Antworten</option>
+   <option value="choice" ${fill||image?'':'selected'}>Auswahl · 2 bis 5 Antworten</option>
+   ${serverMode?`<option value="image" ${image?'selected':''}>Bildauswahl · 2 bis 5 Bilder</option>`:''}
    <option value="fill" ${fill?'selected':''}>Lückentext</option>
  </select>
- <fieldset id="editor-choice" ${fill?'hidden disabled':''}>
+ <fieldset id="editor-choice" ${fill||image?'hidden disabled':''}>
    <legend>Auswahlantworten · eine richtige Antwort markieren</legend>
    ${Array.from({length:5},(_,index)=>`<div class="answer-edit">
      <input type="radio" name="correct" value="${index}" ${!fill&&chapter.correct===index?'checked':''}
        required aria-label="Antwort ${index+1} als richtig markieren">
-     <input name="answer${index}" value="${fill?'':esc(chapter.answers[index])}"
+     <input name="answer${index}" value="${fill||image?'':esc(chapter.answers[index])}"
        ${index<2?'required':''} maxlength="2000" aria-label="Antwort ${index+1}">
    </div>`).join('')}
+ </fieldset>
+ <fieldset id="editor-image" ${image?'':'hidden disabled'}>
+   <legend>Antwortbilder · ein richtiges Bild markieren</legend>
+   <p>2 bis 5 Bilder als PNG, JPG oder GIF, je bis 5 MB.</p>
+   ${Array.from({length:5},(_,index)=>{
+     const answer=image?chapter.answers[index]:null;
+     return `<div class="image-answer-edit">
+       <label><input type="radio" name="imageCorrect" value="${index}" ${image&&chapter.correct===index?'checked':''} required> Bild ${index+1} ist richtig</label>
+       ${answer?answerImageMarkup(answer,index):''}
+       <input type="file" name="answerImage${index}" aria-label="Antwortbild ${index+1}" accept="image/png,image/jpeg,image/gif,.png,.jpg,.jpeg,.gif">
+       <input name="answerAlt${index}" value="${esc(answer?.alt)}" maxlength="160" placeholder="Bildbeschreibung (optional)" aria-label="Beschreibung zu Bild ${index+1}">
+       ${answer?`<label><input type="checkbox" name="removeAnswerImage${index}"> Bild entfernen</label>`:''}
+     </div>`;
+   }).join('')}
  </fieldset>
  <fieldset id="editor-fill" ${fill?'':'hidden disabled'}>
    <legend>Lückentext</legend>
@@ -477,6 +509,22 @@ function readEditorAnswers(fields){
  const options=Array.from({length:5},(_,index)=>({value:String(fields.get('answer'+index)??'').trim(),index}))
    .filter(option=>option.value);
  return {answers:options.map(option=>option.value),correct:options.findIndex(option=>option.index===selected)};
+}
+async function readEditorImageAnswers(fields,old){
+ const options=Array.from({length:5},(_,index)=>({
+   index,file:fields.get('answerImage'+index),
+   alt:String(fields.get('answerAlt'+index)??'').trim(),
+   previous:old.format==='image'&&!fields.has('removeAnswerImage'+index)?old.answers[index]:null
+ })).filter(option=>option.file?.name||option.previous);
+ const selected=Number(fields.get('imageCorrect')??-1);
+ const correct=options.findIndex(option=>option.index===selected);
+ if(options.length<2||correct<0)throw new Error('Wähle mindestens zwei Antwortbilder und markiere das richtige Bild.');
+ const answers=[];
+ for(const option of options){
+   const id=option.file?.name?await uploadSiteImage(option.file,true):option.previous.id;
+   answers.push({id,alt:option.alt});
+ }
+ return {format:'image',answers,correct};
 }
 function newTopicForm(){return `<form id="new-topic" class="topic-create"><label for="topic-title">Weiteren Oberbegriff anlegen</label><input id="topic-title" name="topicTitle" placeholder="z. B. Biodiversität" required maxlength="100"><button class="secondary" type="submit">+ Oberbegriff anlegen</button></form>`}
 function bindNewTopicForm(){
@@ -692,10 +740,10 @@ async function readEditorVideo(form, old) {
 function mountEditorForm(form) {
  const format=document.querySelector('#quiz-format');
  format.onchange=()=>{
-   const fill=format.value==='fill';
-   const choice=document.querySelector('#editor-choice'),solutions=document.querySelector('#editor-fill');
-   choice.disabled=choice.hidden=fill;
-   solutions.disabled=solutions.hidden=!fill;
+   for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image']]){
+     const fieldset=document.querySelector('#'+id);
+     fieldset.disabled=fieldset.hidden=format.value!==value;
+   }
  };
  const root=document.querySelector('.editor-tabs');
  if(root) {
@@ -727,20 +775,22 @@ function mountEditorForm(form) {
    const topic=state.topics[state.activeTopic],index=editorIndex,old=topic.course.chapters[index];
    const fields=new FormData(form),file=document.querySelector('#image').files[0];
    let image=fields.get('removeImage')?undefined:old.image;
+   const usesImages=fields.get('format')==='image';
    const updated={
-     ...old, ...readEditorAnswers(fields), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
+     ...old, ...(usesImages?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
      content:fields.get('content').trim(), question:fields.get('question').trim(),
      explanation:fields.get('explanation').trim(), minutes:Number(fields.get('minutes'))
    };
-   if(fields.get('format')!=='fill')delete updated.format;
+   if(fields.get('format')==='choice')delete updated.format;
    const courseTitle=fields.get('courseTitle').trim();
-   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||!validQuestion(updated)||!updated.explanation||!courseTitle) {
+   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||(!usesImages&&!validQuestion(updated))||!updated.explanation||!courseTitle) {
      return toast('Bitte alle Felder ausfüllen und die richtigen Antworten prüfen.');
    }
    const button=form.querySelector('button[type="submit"]');
    if(button.disabled)return;
    button.disabled=true;
    try {
+     if(usesImages)Object.assign(updated,await readEditorImageAnswers(fields,old));
      if(file) {
        if(file.size>1024*1024)throw new Error('Das Bild ist zu gross. Bitte maximal 1 MB.');
        if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))throw new Error('Bitte ein unterstütztes Bildformat wählen.');

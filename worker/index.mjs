@@ -5,12 +5,17 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const text=(value,max=100)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
 const emailOK=value=>typeof value==='string'&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const uuid=()=>crypto.randomUUID();
-const signature=course=>JSON.stringify(course.chapters.map(c=>c.format==='fill'?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
+const signature=course=>JSON.stringify(course.chapters.map(c=>c.format!==undefined?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
 function page(title,message,status=200){return new Response(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumio · Anmeldung</title><style>body{margin:0;background:linear-gradient(130deg,#dce7c4,#faf0cb);color:#314a2c;min-height:100vh;display:grid;place-items:center;font:16px system-ui}main{max-width:400px;margin:20px;padding:40px;border:1px solid white;border-radius:28px;background:#ffffeabf;box-shadow:0 20px 70px #314a2c18}h1{font-size:28px}p{line-height:1.7}a{display:inline-block;background:#54763f;color:white;padding:14px 20px;border-radius:12px;text-decoration:none;margin-top:14px}small{display:block;color:#72835e;margin-top:25px}</style><main><b>❧ lumio.</b><h1>${title}</h1><p>${message}</p><a href="/signin-with-chatgpt?return_to=%2F" target="_top">Mit ChatGPT anmelden →</a><small>Dein Lernraum ist nur nach Anmeldung zugänglich.</small></main></html>`,{status,headers:{...security,'Content-Type':'text/html; charset=utf-8'}})}
+function validAnswerImage(answer){
+ return answer && typeof answer.id==='string' && /^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(answer.id)
+   && typeof answer.alt==='string' && answer.alt.length<=160;
+}
 function validQuestion(c){
  const fill=c.format==='fill';
- return (fill||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
-   &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>text(a,fill?200:2000))
+ const image=c.format==='image';
+ return (fill||image||c.format===undefined)&&Array.isArray(c.answers)&&c.answers.length>=(fill?1:2)
+   &&c.answers.length<=(fill?10:5)&&c.answers.every(a=>image?validAnswerImage(a):text(a,fill?200:2000))
    &&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<c.answers.length&&(!fill||c.correct===0);
 }
 const mediaId = /^[a-f0-9-]{36}\.(mp4|webm)$/;
@@ -215,7 +220,26 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        const isOverviewImage = hero?.showSignals && hero.image === id;
        const appearance = effectiveSiteSettings(data.settings,user);
        const isMiloImage = appearance?.milo === 'custom' && Object.values(appearance.images).includes(id);
-       if (!isOverviewImage && !isMiloImage) fail(404, 'Datei nicht gefunden.');
+       if (!isOverviewImage && !isMiloImage) {
+         const allowed = await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();
+         const topicIds = new Set(allowed.results.map(row=>row.topic_id));
+         const visibleImage = data.topics.some(topic=>topicIds.has(topic.id)&&topic.course.chapters.some(chapter=>
+           chapter.format==='image'&&chapter.answers.some(answer=>answer.id===id)));
+         if(!visibleImage){
+           const duel = await db.prepare(`
+             SELECT 1 FROM duels d JOIN json_each(d.data,'$.questions') q
+             JOIN json_each(q.value,'$.answers') a
+             WHERE d.group_id=? AND (d.challenger_id=? OR d.opponent_id=?)
+               AND d.status IN ('countdown','playing','feedback') AND json_extract(q.value,'$.format')='image'
+               AND json_extract(CASE WHEN a.type='object' THEN a.value END,'$.id')=?
+               AND NOT EXISTS (
+                 SELECT 1 FROM json_each(COALESCE(json_extract(d.data,'$.topicIds'),json_array(d.topic_id))) t
+                 WHERE NOT EXISTS (SELECT 1 FROM topic_assignments ta WHERE ta.group_id=d.group_id AND ta.topic_id=t.value)
+               ) LIMIT 1
+           `).bind(user.group_id||'',user.id,user.id,id).first();
+           if(!duel)fail(404,'Datei nicht gefunden.');
+         }
+       }
      }
      return json({ ok: true });
    }
@@ -249,6 +273,12 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const previousImages = Object.values(old.data.settings?.images ?? {});
  for (const id of Object.values(settings?.images ?? {})) {
    if (!previousImages.includes(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Milo-Datei fehlt auf diesem Server.');
+ }
+ const answerImages = topics => new Set(topics.flatMap(topic=>topic.course.chapters
+   .filter(chapter=>chapter.format==='image').flatMap(chapter=>chapter.answers.map(answer=>answer.id))));
+ const oldAnswerImages=answerImages(old.data.topics);
+ for(const id of answerImages(b.topics)){
+   if(!oldAnswerImages.has(id)&&(!env.mediaExists||!await env.mediaExists(id)))fail(400,'Ein Antwortbild fehlt auf diesem Server.');
  }
  const previousUploads = new Set(old.data.topics.flatMap(topic => topic.course.chapters.map(chapter => chapter.video))
    .filter(video => video?.kind === 'upload').map(video => video.id));

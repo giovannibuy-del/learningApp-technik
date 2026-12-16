@@ -94,12 +94,13 @@ function duelDetails(game) {
     const question = game.question;
     const fields = question.format === 'fill'
       ? '<label>Fehlenden Teil eingeben <input class="quiz-answer" name="answer" required maxlength="200" autocomplete="off" spellcheck="false" autocapitalize="off"></label>'
+      : question.format==='image'?imageQuizChoices(question.options)
       : question.options.map((option, index) =>
         `<label class="choice"><input name="answer" value="${index}" type="radio" required><span>${esc(option)}</span></label>`).join('');
     detail = `<h3>Frage ${game.round}/${game.total} · ${esc(question.title)}</h3>
       <div class="question-prompt">${questionPrompt(question.text, question.language)}</div>`;
     if (game.solution) {
-      detail += `<div class="feedback" role="status"><p><strong>Lösung</strong> <code>${esc(game.solution.answer)}</code></p>
+      detail += `<div class="feedback" role="status"><p><strong>Lösung</strong> ${question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</p>
         <p>${esc(game.solution.explanation)}</p><ul>${game.players.map((player, index) =>
           `<li>${esc(player.name)} · ${game.solution.results[index] === null ? 'Zeit abgelaufen' : game.solution.results[index] ? 'Richtig' : 'Falsch'}</li>`).join('')}</ul></div>`;
     } else if (game.answered) {
