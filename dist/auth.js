@@ -117,7 +117,7 @@ function renderSiteSettings(){
    `<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join('');
  document.querySelector('#breadcrumb').textContent='Seiteneinstellungen';
  document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='settings'));
- root.innerHTML=heading('ADMINISTRATION','Allgemeine Seiteneinstellungen','Diese Einstellungen gelten für alle Lumio-Konten.')+`
+ root.innerHTML=heading('ADMINISTRATION','Allgemeine Seiteneinstellungen','Wähle das Standard-Theme und Milo für Lumio. Für einzelne Gruppen kannst du in «Benutzer & Gruppen» eine eigene Darstellung speichern.')+`
    <form id="site-settings-form" class="admin-card glass site-settings">
      <fieldset>
        <legend>Theme</legend>
@@ -182,7 +182,7 @@ function renderOverviewEditor(){
  const slots=[...overview.slots];
  document.querySelector('#breadcrumb').textContent='Übersicht bearbeiten';
  document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='overview-editor'));
- root.innerHTML=heading('ADMINISTRATION','Übersicht bearbeiten','Passe die Startkarte an und ordne die Widgets an. Die gespeicherte Übersicht gilt für alle Konten.')+`
+ root.innerHTML=heading('ADMINISTRATION','Übersicht bearbeiten','Bearbeite Text und Grafik der Startkarte. Ziehe Widgets an die gewünschte Stelle oder wähle ihren Platz über die Auswahllisten. Die gespeicherte Übersicht gilt für alle Konten.')+`
    <form id="overview-editor-form" class="admin-card glass">
      <fieldset class="overview-hero-fields">
        <legend>Startkarte</legend>
@@ -364,6 +364,7 @@ async function renderLearningDashboard(){
 function memberEditor(groups,studentCodes){
  return `<section class="admin-card glass">
    <h3>Benutzer anlegen oder bearbeiten</h3>
+   <p>${studentCodes?'Trage den Namen ein und wähle eine Gruppe. Beim Speichern eines neuen Kurskontos erscheint der persönliche Lumio-Code.':'Trage die E-Mail-Adresse für die Anmeldung ein. Über die Gruppe legst du fest, welche freigegebenen Lernpfade das Konto sieht.'}</p>
    <form id="member-form">
      <input type="hidden" name="id">
      ${studentCodes?'<p id="member-login-label">Anmeldung mit Lumio-Code</p>':''}
@@ -437,6 +438,8 @@ function mountMemberEditor(access){
    fields.active.checked=!!member.active;
    fields.rotate.checked=false;
    update();
+   selectAccessTab('account');
+   fields.name.focus({preventScroll:true});
    form.scrollIntoView({behavior:'smooth'});
  });
  document.querySelectorAll('[data-delete-member]').forEach(button=>button.onclick=async()=>{
@@ -470,6 +473,7 @@ function groupAppearanceEditor(groups){
    .map(([id,label])=>`<option value="${id}">${label}</option>`).join('');
  return `<section class="admin-card glass group-appearance-card">
    <h3>Theme und Milo pro Gruppe</h3>
+   <p>Wähle eine Gruppe und prüfe Theme und Milo in der Vorschau. Hier kannst du auch den Direktchat für die Gruppe ein- oder ausschalten.</p>
    <div class="group-appearance-layout">
    <form id="group-appearance-form">
      <label for="appearance-group">Gruppe</label>
@@ -575,7 +579,49 @@ function mountGroupAppearanceEditor(){
  };
 }
 
-async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.',loginMode==='cloudflare'?'Verwende die E-Mail-Adresse, mit der sich die Person bei Cloudflare Access anmeldet.':loginMode==='local'?'Benutzer melden sich mit der hier hinterlegten E-Mail-Adresse und ihrem lokalen Zugangsschlüssel an.':'Benutzer melden sich mit dem hier hinterlegten ChatGPT-Konto an.');document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');root.innerHTML+=`<div class="access-grid"><section class="admin-card glass"><h3>Gruppe anlegen</h3><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form><h3 style="margin-top:28px">Lernbereiche freigeben</h3><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>${memberEditor(access.groups,access.studentCodes)}${technicalEdition?groupAppearanceEditor(access.groups):''}<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button> <button class="secondary danger-button" type="button" data-delete-member="${i}">Löschen</button>`}</td></tr>`).join('')}</tbody></table></div><p>${loginMode==='cloudflare'?'Gib dieselbe E-Mail-Adresse zusätzlich in Cloudflare Access frei.':loginMode==='local'?'Lege für jeden Benutzer zusätzlich einen lokalen Zugangsschlüssel auf dem Pi an.':'Die Site ist weiterhin privat. Zusätzlich zum Eintrag hier benötigen weitere Personen eine Einladung über die Site-Freigabe.'}</p></section></div>`;
+const accessTabs=[
+ ['users','Benutzerübersicht'],['account','Benutzerkonto'],['groups','Gruppen'],
+ ['assignments','Lernpfade freigeben'],['appearance','Theme, Milo & Chat']
+];
+let accessTab='users';
+function accessPanel(id,content){
+ return `<section id="access-panel-${id}" data-access-panel="${id}" role="tabpanel"
+   aria-labelledby="access-tab-${id}" hidden>${content}</section>`;
+}
+function selectAccessTab(id,focus=false){
+ accessTab=id;
+ document.querySelectorAll('[data-access-tab]').forEach(button=>{
+   const selected=button.dataset.accessTab===id;
+   button.setAttribute('aria-selected',String(selected));
+   button.tabIndex=selected?0:-1;
+   if(selected&&focus)button.focus();
+ });
+ document.querySelectorAll('[data-access-panel]').forEach(panel=>{panel.hidden=panel.dataset.accessPanel!==id;});
+}
+
+async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.', 'Verwalte Konten, Kursgruppen und Freigaben. Wähle dazu den passenden Reiter.' );document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');const tabs=technicalEdition?accessTabs:accessTabs.filter(([id])=>id!=='appearance');
+root.innerHTML+=`<div class="editor-tabs" role="tablist" aria-label="Benutzer und Gruppen">${tabs.map(([id,label])=>`<button type="button" role="tab" id="access-tab-${id}" data-access-tab="${id}" aria-controls="access-panel-${id}">${label}</button>`).join('')}</div>
+<div class="access-panels">
+${accessPanel('groups', `<section class="admin-card glass"><h3>Gruppe anlegen</h3>
+<p>Lege eine Gruppe pro Klasse oder Kurs an. Du kannst sie anschliessend einem Benutzerkonto zuordnen.</p>
+<ul>${access.groups.map(group=>`<li>${esc(group.name)}</li>`).join('')}</ul><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form></section>`)}
+${accessPanel('assignments', `<section class="admin-card glass"><h3>Lernbereiche freigeben</h3>
+<p>Wähle eine Gruppe und markiere die Lernpfade, die ihre Mitglieder sehen dürfen. Speichere danach die Freigaben.</p><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>`)}
+${accessPanel('account',memberEditor(access.groups,access.studentCodes))}
+${technicalEdition?accessPanel('appearance',groupAppearanceEditor(access.groups)||'<p>Lege zuerst im Reiter «Gruppen» eine Gruppe an.</p>'):''}
+${accessPanel('users', `<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><p>Hier siehst du Rollen, Gruppen und den Zugangsstatus. «Bearbeiten» öffnet das gewählte Konto. Neue Konten erstellst du im Reiter «Benutzerkonto».</p><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button> <button class="secondary danger-button" type="button" data-delete-member="${i}">Löschen</button>`}</td></tr>`).join('')}</tbody></table></div></section>`)}</div>`;
+const tabButtons=[...root.querySelectorAll('[data-access-tab]')];
+tabButtons.forEach((button,index)=>{
+ button.onclick=()=>selectAccessTab(button.dataset.accessTab);
+ button.onkeydown=event=>{
+   const positions={ArrowLeft:(index+tabButtons.length-1)%tabButtons.length,
+     ArrowRight:(index+1)%tabButtons.length,Home:0,End:tabButtons.length-1};
+   if(!Object.hasOwn(positions,event.key))return;
+   event.preventDefault();
+   selectAccessTab(tabButtons[positions[event.key]].dataset.accessTab,true);
+ };
+});
+selectAccessTab(tabs.some(([id])=>id===accessTab)?accessTab:'users');
 mountGroupAppearanceEditor();
 const group=document.querySelector('#access-group');group.onchange=()=>{document.querySelector('#assignment-topics').innerHTML=access.topics.map(t=>`<label class="choice"><input type="checkbox" name="topicIds" value="${esc(t.id)}" ${access.assignments.some(a=>a.group_id===group.value&&a.topic_id===t.id)?'checked':''}>${esc(t.title)}</label>`).join('')};
 const bind=(id,path,method,make)=>{document.querySelector(id).onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;try{await api(path,method,make(new FormData(form)));toast('Gespeichert.');renderAccess()}catch(error){toast(error.message);button.disabled=false}}};

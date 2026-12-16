@@ -714,10 +714,12 @@ function admin() {
      <div class="editor-tabs" role="tablist" aria-label="Bearbeitung">${tabs}</div>
      <form id="editor" ${['path','lesson','quiz'].includes(editorTab)?'':'hidden'}>
        ${adminPanel('path', `
+         <p>Benenne den Lernpfad. Unter «Lernpfade und Datensicherung» kannst du Lernpfade anlegen, löschen oder exportieren.</p>
          <label for="course-title">Name des Lernpfads</label>
          <input id="course-title" name="courseTitle" value="${esc(state.course.title)}" required maxlength="100">
        `)}
        ${adminPanel('lesson', `
+         <p>Verfasse den Lerninhalt und ergänze bei Bedarf ein Bild oder Video.</p>
          <label for="chapter-title">Name der Aufgabe</label>
          <input id="chapter-title" name="title" value="${esc(chapter.title)}" required maxlength="100">
          <label for="subtitle">Überschrift des Lerninhalts</label>
@@ -734,6 +736,7 @@ function admin() {
          ${serverMode&&technicalEdition?editorVideoFields(chapter):''}
        `)}
        ${adminPanel('quiz', `
+         <p>Wähle den Fragetyp, hinterlege die richtige Lösung und ergänze einen Lösungsweg.</p>
          <label for="question">Frage</label>
          <textarea id="question" name="question" maxlength="1000" required>${esc(chapter.question)}</textarea>
          ${editorQuizFields(chapter)}
@@ -756,8 +759,8 @@ function admin() {
        </div>
        <p>Der Export enthält die Lerninhalte und Videoreferenzen. Hochgeladene Videodateien liegen separat auf dem Raspberry Pi.</p>
      </details>
-     ${typeof learningGames!=='undefined'?adminPanel('game',learningGames.editor(state.course)):''}
-     ${technicalEdition?adminPanel('milo','<div id="admin-milo"></div>'):''}
+     ${typeof learningGames!=='undefined'?adminPanel('game','<p>Wähle ein Spiel für den Abschluss dieses Lernpfads und prüfe es mit dem Teststart.</p>'+learningGames.editor(state.course)):''}
+     ${technicalEdition?adminPanel('milo','<p>Bearbeite Milos Sprüche für richtige und falsche Antworten sowie seine neutralen Hinweise.</p><div id="admin-milo"></div>'):''}
    </section>
  </div>`;
 }
