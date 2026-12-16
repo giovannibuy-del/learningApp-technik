@@ -101,7 +101,7 @@ button.danger-button:hover { background: #fff0f0; }
 .calculation-givens {padding-inline-start:22px;overflow-wrap:anywhere}
 
 .question-tools {margin-bottom:6px}
-#question-rich-text {
+.rich-editor-input {
   min-height:9rem;
   padding:12px;
   border:1px solid var(--line);
@@ -111,4 +111,6 @@ button.danger-button:hover { background: #fff0f0; }
   white-space:pre-wrap;
   overflow-wrap:anywhere;
 }
-#question-rich-text:focus-visible {outline:2px solid var(--accent,var(--purple));outline-offset:2px}
+.rich-editor-input:focus-visible {outline:2px solid var(--accent,var(--purple));outline-offset:2px}
+
+.formatted-text {white-space:pre-wrap;overflow-wrap:anywhere}

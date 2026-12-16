@@ -346,6 +346,10 @@ function safeQuestionHtml(html){
  return String(html).split(/(<br>|<\/?(?:b|i|u|strong|em|sub|sup|p|div|ul|ol|li)>)/g)
    .map((part,index)=>index%2?part:part.replace(/</g,'&lt;').replace(/>/g,'&gt;')).join('');
 }
+function formattedChapterText(chapter,key){
+ const html=chapter[key+'Html'];
+ return html?safeQuestionHtml(html):esc(chapter[key]);
+}
 function questionPrompt(question, language='HTML', html){
  if(html)return safeQuestionHtml(html);
  const blocks=[];
@@ -425,11 +429,11 @@ async function showLessonSolution(event) {
    const topic=state.topics[state.activeTopic],index=state.current,chapter=topic.course.chapters[index];
    const solution=serverMode
      ? await api('/api/solution','POST',{topicId:topic.id,chapter:index},false)
-     : {answers:['fill','calculation'].includes(chapter.format)?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation};
+     : {answers:['fill','calculation'].includes(chapter.format)?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation,explanationHtml:chapter.explanationHtml};
    if(!button.isConnected)return;
    output.innerHTML=`<strong>${solution.answers.length===1?'Lösung':'Akzeptierte Lösungen'}</strong>
      ${chapter.format==='calculation'?calculationSolution(solution.answers):`<ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>`}
-     <p>${esc(solution.explanation)}</p>`;
+     <div class="formatted-text">${formattedChapterText(solution,'explanation')}</div>`;
    button.textContent='Lösung ausblenden';
    button.setAttribute('aria-expanded','true');
  } catch(error) {
@@ -484,7 +488,7 @@ function technicalCourse(){
      <div class="question-prompt">${questionPrompt(chapter.question, language, chapter.questionHtml)}</div>
      <form id="quiz-form">
        ${quizFields(chapter,retry||item?.last==='skip'?undefined:state.answers[index],language)}
-       ${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong>${right?`<br>${esc(chapter.explanation)}`:''}</div>`:''}
+       ${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong>${right?`<div class="formatted-text">${formattedChapterText(chapter,'explanation')}</div>`:''}</div>`:''}
        <div class="lesson-actions">
          <button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'}</button>
          ${right?'':'<button class="secondary" type="button" onclick="skipQuestion()">Aufgabe überspringen</button>'}
@@ -496,13 +500,13 @@ function technicalCourse(){
    <details class="question-hint glass">
      <summary>${chapter.video?'Lernhinweis und Video anzeigen':'Lernhinweis anzeigen'}</summary>
      ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Illustration zu ${esc(chapter.title)}">`:''}
-     <div class="lesson-body">${esc(chapter.content)}</div>
+     <div class="lesson-body">${formattedChapterText(chapter,'content')}</div>
      ${lessonVideo(chapter)}
      ${solutionControl()}
    </details>
  </div>`;
 }
-function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${esc(c.content)}</div>${lessonVideo(c)}${solutionControl()}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?esc(c.explanation):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${formattedChapterText(c,'content')}</div>${lessonVideo(c)}${solutionControl()}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?formattedChapterText(c,'explanation'):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
 function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
@@ -702,6 +706,22 @@ function adminPanel(id, markup) {
    aria-labelledby="editor-tab-${id}" ${editorTab===id?'':'hidden'}>${markup}</section>`;
 }
 
+function richTextField(chapter,key,id,label,limit){
+ return `<label for="${id}">${label}</label>
+         <textarea id="${id}" name="${key}" maxlength="${limit}" required>${esc(chapter[key])}</textarea>
+         <div id="rich-${id}" hidden>
+           <div class="editor-tabs question-tools" role="group" aria-label="${label} formatieren">
+            ${[['bold','Fett','<b>F</b>'],['italic','Kursiv','<i>K</i>'],
+              ['underline','Unterstrichen','<u>U</u>'],['subscript','Tiefgestellt','x₂'],
+              ['superscript','Hochgestellt','x²'],['insertUnorderedList','Aufzählung','• Liste'],
+              ['insertOrderedList','Nummerierte Liste','1. Liste'],['removeFormat','Formatierung entfernen','Format löschen']]
+                .map(([command,label,icon])=>`<button type="button" data-question-command="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
+           </div>
+           <div id="${id}-rich-text" class="rich-editor-input" contenteditable="true" role="textbox" aria-label="${label}" aria-multiline="true"></div>
+         </div>
+`;
+}
+
 function admin() {
  const chapter=state.course.chapters[editorIndex];
  const tabs = editorTabs.map(([id,label]) => `<button id="editor-tab-${id}" type="button" role="tab"
@@ -730,8 +750,7 @@ function admin() {
          <input id="chapter-title" name="title" value="${esc(chapter.title)}" required maxlength="100">
          <label for="subtitle">Überschrift des Lerninhalts</label>
          <input id="subtitle" name="subtitle" value="${esc(chapter.subtitle)}" required maxlength="140">
-         <label for="body">Lerninhalt</label>
-         <textarea id="body" name="content" required>${esc(chapter.content)}</textarea>
+         ${richTextField(chapter,'content','body','Lerninhalt',100000)}
          <div class="editor-lesson-meta">
            <div><label for="minutes">Lesezeit in Minuten</label>
              <input id="minutes" name="minutes" type="number" min="1" max="120" value="${chapter.minutes||5}" required></div>
@@ -743,21 +762,9 @@ function admin() {
        `)}
        ${adminPanel('quiz', `
          <p>Wähle den Fragetyp, hinterlege die richtige Lösung und ergänze einen Lösungsweg.</p>
-         <label for="question">Frage</label>
-         <textarea id="question" name="question" maxlength="1000" required>${esc(chapter.question)}</textarea>
-         <div id="rich-question" hidden>
-           <div class="editor-tabs question-tools" role="group" aria-label="Frage formatieren">
-            ${[['bold','Fett','<b>F</b>'],['italic','Kursiv','<i>K</i>'],
-              ['underline','Unterstrichen','<u>U</u>'],['subscript','Tiefgestellt','x₂'],
-              ['superscript','Hochgestellt','x²'],['insertUnorderedList','Aufzählung','• Liste'],
-              ['insertOrderedList','Nummerierte Liste','1. Liste'],['removeFormat','Formatierung entfernen','Format löschen']]
-                .map(([command,label,icon])=>`<button type="button" data-question-command="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
-           </div>
-           <div id="question-rich-text" contenteditable="true" role="textbox" aria-label="Frage" aria-multiline="true"></div>
-         </div>
+         ${richTextField(chapter,'question','question','Frage',1000)}
          ${editorQuizFields(chapter)}
-         <label for="explanation">Erklärung nach einer richtigen Antwort</label>
-         <textarea class="short" id="explanation" name="explanation" required>${esc(chapter.explanation)}</textarea>
+         ${richTextField(chapter,'explanation','explanation','Lösung und Erklärung',10000)}
          <p>Änderungen an Frage oder Antworten setzen den zugehörigen Wissenscheck zurück.</p>
        `)}
        <div class="lesson-actions editor-actions">
@@ -818,15 +825,16 @@ async function readEditorVideo(form, old) {
  return { kind, id:result.id };
 }
 
-function mountQuestionEditor(form){
- const field=form.querySelector?.('#question');
- const editor=form.querySelector?.('#question-rich-text');
+function mountRichEditor(form,key,id){
+ const field=form.querySelector?.('#'+id);
+ const editor=form.querySelector?.('#'+id+'-rich-text');
  if(!field||!editor||typeof document.execCommand!=='function')return;
  const chapter=state.course.chapters[editorIndex];
- editor.innerHTML=chapter.questionHtml?safeQuestionHtml(chapter.questionHtml):esc(field.value).replace(/\r?\n/g,'<br>');
+ const storedHtml=chapter[key+'Html'];
+ editor.innerHTML=storedHtml?safeQuestionHtml(storedHtml):esc(field.value).replace(/\r?\n/g,'<br>');
  field.hidden=true;
  field.required=false;
- const wrapper=form.querySelector('#rich-question');
+ const wrapper=form.querySelector('#rich-'+id);
  wrapper.hidden=false;
  let changed=false;
  editor.addEventListener('input',()=>{changed=true;});
@@ -844,7 +852,7 @@ function mountQuestionEditor(form){
    };
  });
  return ()=>{
-   if(!changed)return {text:field.value,html:chapter.questionHtml};
+   if(!changed)return {text:field.value,html:storedHtml};
    const text=editor.innerText.trim();
    const copy=editor.cloneNode(true);
    for(const element of copy.querySelectorAll('*')){
@@ -860,7 +868,11 @@ function mountQuestionEditor(form){
 }
 
 function mountEditorForm(form) {
- const readQuestion=mountQuestionEditor(form);
+ const richFields=[
+   {key:'question',id:'question',label:'Frage',panel:'quiz',limit:1000,htmlLimit:12000},
+   {key:'content',id:'body',label:'Lerninhalt',panel:'lesson',limit:100000,htmlLimit:500000},
+   {key:'explanation',id:'explanation',label:'Lösung und Erklärung',panel:'quiz',limit:10000,htmlLimit:60000}
+ ].map(field=>({...field,read:mountRichEditor(form,field.key,field.id)}));
  const format=document.querySelector('#quiz-format');
  format.onchange=()=>{
    for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image'],['editor-calculation','calculation']]){
@@ -897,21 +909,28 @@ function mountEditorForm(form) {
    event.preventDefault();
    const topic=state.topics[state.activeTopic],index=editorIndex,old=topic.course.chapters[index];
    const fields=new FormData(form),file=document.querySelector('#image').files[0];
-   const question=readQuestion?.()??{text:fields.get('question').trim(),html:old.questionHtml};
-   if(!question.text||question.text.length>1000||(question.html?.length??0)>12000){
-     selectEditorTab('quiz');
-     form.querySelector('#question-rich-text:not([hidden])')?.focus();
-     return toast('Die Frage muss 1 bis 1000 Zeichen enthalten und darf höchstens 12 000 Zeichen mit Formatierung umfassen.');
+   const formatted={};
+   for(const {key,id,label,panel,limit,htmlLimit,read} of richFields){
+     const htmlKey=key+'Html';
+     const {text,html}=read?.()??{text:fields.get(key).trim(),html:old[htmlKey]};
+     if(!text.trim()||text.length>limit||(html?.length??0)>htmlLimit){
+       selectEditorTab(panel);
+       form.querySelector('#'+(read?id+'-rich-text':id))?.focus?.();
+       return toast(label+' muss Text enthalten und darf höchstens '+limit+' Zeichen umfassen.');
+     }
+     formatted[key]=text;
+     formatted[htmlKey]=html;
    }
    let image=fields.get('removeImage')?undefined:old.image;
    const usesImages=fields.get('format')==='image';
    const usesCalculation=fields.get('format')==='calculation';
    const updated={
      ...old, ...(usesImages||usesCalculation?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
-     content:fields.get('content').trim(), question:question.text, questionHtml:question.html,
-     explanation:fields.get('explanation').trim(), minutes:Number(fields.get('minutes'))
+     ...formatted, minutes:Number(fields.get('minutes'))
    };
-   if(updated.questionHtml===undefined)delete updated.questionHtml;
+   for(const {key} of richFields){
+     if(updated[key+'Html']===undefined)delete updated[key+'Html'];
+   }
    if(fields.get('format')==='choice')delete updated.format;
    delete updated.diagram;
    delete updated.givens;

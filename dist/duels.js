@@ -101,7 +101,7 @@ function duelDetails(game) {
       <div class="question-prompt">${questionPrompt(question.text, question.language, question.html)}</div>`;
     if (game.solution) {
       detail += `<div class="feedback" role="status"><div><strong>Lösung</strong> ${question.format==='calculation'?calculationSolution(game.solution.answer):question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</div>
-        <p>${esc(game.solution.explanation)}</p><ul>${game.players.map((player, index) =>
+        <div class="formatted-text">${formattedChapterText(game.solution,'explanation')}</div><ul>${game.players.map((player, index) =>
           `<li>${esc(player.name)} · ${game.solution.results[index] === null ? 'Zeit abgelaufen' : game.solution.results[index] ? 'Richtig' : 'Falsch'}</li>`).join('')}</ul></div>`;
     } else if (game.answered) {
       detail += '<p role="status">Antwort gespeichert. Die Auflösung erscheint, sobald beide geantwortet haben oder die Zeit abläuft.</p>';
