@@ -282,19 +282,20 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
- if(groupAppearanceSave||(url.pathname==='/api/state'&&request.method==='PUT')){
+ const groupDelete=url.pathname==='/api/groups'&&request.method==='DELETE';
+ if(groupAppearanceSave||groupDelete||(url.pathname==='/api/state'&&request.method==='PUT')){
  requireAdmin();
  const inputData=await input();
  const old=await dataset(db);
  let b=inputData;
- if(groupAppearanceSave){
+ if(groupAppearanceSave||groupDelete){
    const {groupId,appearance}=inputData;
    if(!text(groupId,100)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(groupId).first()) {
      fail(400,'Bitte eine gültige Gruppe wählen.');
    }
    const defaults=old.data.settings??{theme:'glass',milo:'animated',images:{}};
    const groups=new Map(Object.entries(defaults.groupAppearance??{}));
-   if(appearance===null)groups.delete(groupId);
+   if(groupDelete||appearance===null)groups.delete(groupId);
    else {
      if(!validGroupAppearance({[groupId]:appearance},defaults.images))fail(400,'Ungültige Gruppeneinstellungen.');
      groups.set(groupId,appearance);
@@ -341,7 +342,13 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        AND EXISTS (SELECT 1 FROM app_state WHERE id=1 AND version=?)`).bind(removed,b.version));
    }
  }
- writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(groupAppearanceSave?{settings,version:b.version+1}:await visible(db,user))}
+ if(groupDelete){
+   const guard='EXISTS (SELECT 1 FROM app_state WHERE id=1 AND version=?)';
+   writes.push(db.prepare(`UPDATE members SET group_id=NULL WHERE group_id=? AND ${guard}`).bind(inputData.groupId,b.version));
+   writes.push(db.prepare(`DELETE FROM topic_assignments WHERE group_id=? AND ${guard}`).bind(inputData.groupId,b.version));
+   writes.push(db.prepare(`DELETE FROM learning_groups WHERE id=? AND ${guard}`).bind(inputData.groupId,b.version));
+ }
+ writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(groupAppearanceSave||groupDelete?{settings,version:b.version+1}:await visible(db,user))}
  if(url.pathname==='/api/learning-dashboard'&&request.method==='GET'){
    requireAdmin();
    return json(await learningDashboard(db));
@@ -397,6 +404,14 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    return json(await visible(db,user));
  }
  if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code, (SELECT email FROM student_recovery r WHERE r.member_id=m.id) AS recovery_email FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
+ if(url.pathname==='/api/groups'&&request.method==='PUT'){
+   requireAdmin();
+   const {groupId,name}=await input();
+   if(!text(groupId)||!text(name))fail(400,'Bitte eine Gruppe und einen gültigen Namen angeben.');
+   const result=await db.prepare('UPDATE learning_groups SET name=? WHERE id=?').bind(name.trim(),groupId).run();
+   if(!result.meta.changes)fail(404,'Diese Gruppe wurde nicht gefunden.');
+   return json({ok:true});
+ }
  if(url.pathname==='/api/groups'&&request.method==='POST'){requireAdmin();const b=await input();if(!text(b.name))fail(400,'Bitte einen Gruppennamen eingeben.');await db.prepare('INSERT INTO learning_groups(id,name) VALUES(?,?)').bind(uuid(),b.name.trim()).run();return json({ok:true})}
  if(url.pathname==='/api/course-members'&&request.method==='PUT'){
    requireAdmin();

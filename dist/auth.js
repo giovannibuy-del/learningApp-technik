@@ -508,6 +508,14 @@ function groupAppearanceEditor(groups){
  </section>`;
 }
 
+function applyGroupSettings(data){
+ state.settings=normalizeSiteSettings(data.settings);
+ serverVersion=data.version;
+ const lastPayload=JSON.parse(lastServerContent);
+ lastPayload.settings=state.settings;
+ lastServerContent=JSON.stringify(lastPayload);
+}
+
 function mountGroupAppearanceEditor(){
  const form=document.querySelector('#group-appearance-form');
  if(!form)return;
@@ -561,11 +569,7 @@ function mountGroupAppearanceEditor(){
        const data=await api('/api/groups/appearance','PUT',{
          groupId:id,appearance:Object.keys(entry).length?entry:null
        });
-       state.settings=normalizeSiteSettings(data.settings);
-       serverVersion=data.version;
-       const lastPayload=JSON.parse(lastServerContent);
-       lastPayload.settings=state.settings;
-       lastServerContent=JSON.stringify(lastPayload);
+       applyGroupSettings(data);
        groupId.onchange();
        status.textContent='Gruppeneinstellungen gespeichert.';
      }catch(error){
@@ -599,12 +603,77 @@ function selectAccessTab(id,focus=false){
  document.querySelectorAll('[data-access-panel]').forEach(panel=>{panel.hidden=panel.dataset.accessPanel!==id;});
 }
 
+function groupEditor(groups,members){
+ return `<section class="admin-card glass">
+   <h3>Gruppen verwalten</h3>
+   <p>Lege eine Gruppe pro Klasse oder Kurs an. Umbenennen übernimmt den neuen Namen für die bestehenden Zuordnungen.</p>
+   <form id="group-form">
+     <label for="group-name">Name der Gruppe</label>
+     <input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a">
+     <div class="lesson-actions"><button class="primary" type="submit">Gruppe anlegen</button>
+       <button class="secondary" type="reset" hidden>Abbrechen</button></div>
+   </form>
+   ${groups.length?`<div class="table-wrap"><table>
+     <thead><tr><th>Gruppe</th><th>Konten</th><th>Aktionen</th></tr></thead>
+     <tbody>${groups.map(({id,name})=>`<tr><td>${esc(name)}</td>
+       <td>${members.filter(member=>member.group_id===id).length}</td>
+       <td><button class="secondary" type="button" data-edit-group="${esc(id)}">Umbenennen</button>
+       <button class="secondary danger-button" type="button" data-delete-group="${esc(id)}">Löschen</button></td>
+     </tr>`).join('')}</tbody></table></div>`:'<p>Es sind noch keine Gruppen vorhanden.</p>'}
+ </section>`;
+}
+
+function mountGroupEditor(groups){
+ const form=document.querySelector('#group-form');
+ const field=form.elements.namedItem('name');
+ const submit=form.querySelector('[type=submit]');
+ const cancel=form.querySelector('[type=reset]');
+ let groupId;
+ form.onreset=()=>{
+   groupId=undefined;
+   submit.textContent='Gruppe anlegen';
+   cancel.hidden=true;
+ };
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   submit.disabled=true;
+   try{
+     await api('/api/groups',groupId?'PUT':'POST',{groupId,name:field.value});
+     toast(groupId?'Gruppe umbenannt.':'Gruppe angelegt.');
+     await renderAccess();
+   }catch(error){toast(error.message);}
+   finally{submit.disabled=false;}
+ };
+ document.querySelectorAll('[data-edit-group]').forEach(button=>button.onclick=()=>{
+   const group=groups.find(item=>item.id===button.dataset.editGroup);
+   groupId=group.id;
+   field.value=group.name;
+   submit.textContent='Neuen Namen speichern';
+   cancel.hidden=false;
+   field.focus();
+   field.select();
+ });
+ document.querySelectorAll('[data-delete-group]').forEach(button=>button.onclick=async()=>{
+   const group=groups.find(item=>item.id===button.dataset.deleteGroup);
+   if(!confirm(`Gruppe «${group.name}» löschen? Freigaben, Gruppeneinstellungen und Direktchats dieser Gruppe werden entfernt. Konten und Lernfortschritte bleiben erhalten. Betroffene Konten stehen danach unter «Keine Gruppe».`))return;
+   button.disabled=true;
+   const operation=saveQueue.then(async()=>{
+     try{
+       applyGroupSettings(await api('/api/groups','DELETE',{groupId:group.id}));
+       toast('Gruppe gelöscht.');
+     }catch(error){toast(error.message);return false;}
+     finally{button.disabled=false;}
+     return true;
+   });
+   saveQueue=operation;
+   if(await operation&&view==='access')await renderAccess();
+ });
+}
+
 async function renderAccess(){document.querySelector('#breadcrumb').textContent='Benutzer & Gruppen';document.querySelector('#content').innerHTML=heading('ADMINISTRATION','Benutzer, Gruppen und Freigaben.', 'Verwalte Konten, Kursgruppen und Freigaben. Wähle dazu den passenden Reiter.' );document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='access'));try{await saveQueue;const access=await api('/api/access');if(view!=='access')return;const root=document.querySelector('#content');const tabs=technicalEdition?accessTabs:accessTabs.filter(([id])=>id!=='appearance');
 root.innerHTML+=`<div class="editor-tabs" role="tablist" aria-label="Benutzer und Gruppen">${tabs.map(([id,label])=>`<button type="button" role="tab" id="access-tab-${id}" data-access-tab="${id}" aria-controls="access-panel-${id}">${label}</button>`).join('')}</div>
 <div class="access-panels">
-${accessPanel('groups', `<section class="admin-card glass"><h3>Gruppe anlegen</h3>
-<p>Lege eine Gruppe pro Klasse oder Kurs an. Du kannst sie anschliessend einem Benutzerkonto zuordnen.</p>
-<ul>${access.groups.map(group=>`<li>${esc(group.name)}</li>`).join('')}</ul><form id="group-form"><label for="group-name">Name der Gruppe</label><input id="group-name" name="name" required maxlength="100" placeholder="z. B. Klasse 3a"><button class="primary">Gruppe anlegen</button></form></section>`)}
+${accessPanel('groups', groupEditor(access.groups,access.members))}
 ${accessPanel('assignments', `<section class="admin-card glass"><h3>Lernbereiche freigeben</h3>
 <p>Wähle eine Gruppe und markiere die Lernpfade, die ihre Mitglieder sehen dürfen. Speichere danach die Freigaben.</p><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>`)}
 ${accessPanel('account',memberEditor(access.groups,access.studentCodes))}
@@ -625,7 +694,7 @@ selectAccessTab(tabs.some(([id])=>id===accessTab)?accessTab:'users');
 mountGroupAppearanceEditor();
 const group=document.querySelector('#access-group');group.onchange=()=>{document.querySelector('#assignment-topics').innerHTML=access.topics.map(t=>`<label class="choice"><input type="checkbox" name="topicIds" value="${esc(t.id)}" ${access.assignments.some(a=>a.group_id===group.value&&a.topic_id===t.id)?'checked':''}>${esc(t.title)}</label>`).join('')};
 const bind=(id,path,method,make)=>{document.querySelector(id).onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;try{await api(path,method,make(new FormData(form)));toast('Gespeichert.');renderAccess()}catch(error){toast(error.message);button.disabled=false}}};
-bind('#group-form','/api/groups','POST',f=>({name:f.get('name')}));bind('#assign-form','/api/assignments','PUT',f=>({groupId:f.get('groupId'),topicIds:f.getAll('topicIds')}));mountMemberEditor(access);
+mountGroupEditor(access.groups);bind('#assign-form','/api/assignments','PUT',f=>({groupId:f.get('groupId'),topicIds:f.getAll('topicIds')}));mountMemberEditor(access);
 }catch(error){toast(error.message)}}
 // Existing browser data remains untouched until the administrator imports it.
 if(serverMode&&sessionUser.role==='admin'){
