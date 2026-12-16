@@ -64,6 +64,69 @@
             "tolerance": 0.01
           }
         ]
+      },
+      {
+        "title": "Dioden-RC-Netzwerk mit zwei Lastzweigen",
+        "subtitle": "Knotenregel und Ladeverlauf in einer Schaltung mit zehn Bauteilen",
+        "content": "S1 schliesst bei t = 0 und bleibt geschlossen. C1 ist anfangs entladen. Modell für D1: Bei Leitung beträgt die Durchlassspannung konstant 0,70 V. R5 und R6 liegen parallel zum Kondensator. Tipp: Betrachte zuerst den Schaltzeitpunkt und den eingeschwungenen Zustand. Bestimme dann den Ersatzwiderstand, den C1 an seinen Anschlüssen sieht.",
+        "question": "Berechne den anfänglichen Ladestrom durch C1, die stationäre Knotenspannung U_A, den stationären Diodenstrom I_D, die stationäre Kondensatorspannung, die Zeitkonstante τ und die Kondensatorspannung nach 2τ. Runde jedes Ergebnis erst am Schluss auf zwei Dezimalstellen.",
+        "explanation": "Bei t = 0⁺ gilt U_B = 0 V. Aus der Knotenregel (12 − U_A)/R1 = U_A/R2 + (U_A − 0,70)/R3 + U_A/R4 folgt U_A = 4,63125 V und I_C(0⁺) = 4,63 mA. Stationär ist C1 stromlos und R5 ∥ R6 = 2 kΩ. Der Zweig an A hat dann R4 + (R5 ∥ R6) = 3 kΩ. Die Knotenregel ergibt U_A = 6,175 V, daher I_D = (6,175 − 0,70)/2 kΩ ≈ 2,74 mA und U_C(∞) = 6,175 · 2/3 ≈ 4,12 V. D1 leitet während des gesamten Vorgangs, weil U_A zwischen 4,63125 V und 6,175 V ansteigt. Für den Ersatzwiderstand an B setzt man die ideale Quelle und die konstante Diodenspannung auf null. Damit ergibt sich R_th = R5 ∥ R6 ∥ [R4 + (R1 ∥ R2 ∥ R3)] ≈ 888,89 Ω. Somit gilt τ = R_th · C1 ≈ 88,89 ms und U_C(2τ) = U_C(∞) · (1 − e⁻²) ≈ 3,56 V.",
+        "minutes": 14,
+        "format": "calculation",
+        "correct": 0,
+        "givens": [
+          "V1 = 12 V, S1 schliesst bei t = 0",
+          "R1 = 1 kΩ",
+          "R2 = 6 kΩ",
+          "R3 = 2 kΩ",
+          "R4 = 1 kΩ",
+          "R5 = 4 kΩ",
+          "R6 = 4 kΩ",
+          "C1 = 100 µF, U_C(0) = 0 V",
+          "D1: U_F = 0,70 V bei Leitung"
+        ],
+        "diagram": {
+          "id": "408f2379-ab0b-46d7-afbf-2f973ca23a59.png",
+          "alt": "V1 speist Knoten A über S1 und R1. Von A nach Masse liegen R2 sowie der Zweig aus R3 und D1 in Reihe, mit der Kathode an Masse. R4 verbindet A mit B. R5, R6 und C1 liegen parallel von B nach Masse."
+        },
+        "answers": [
+          {
+            "label": "Anfänglicher Ladestrom I_C(0⁺)",
+            "unit": "mA",
+            "value": 4.63,
+            "tolerance": 0.02
+          },
+          {
+            "label": "Stationäre Knotenspannung U_A",
+            "unit": "V",
+            "value": 6.18,
+            "tolerance": 0.02
+          },
+          {
+            "label": "Stationärer Diodenstrom I_D",
+            "unit": "mA",
+            "value": 2.74,
+            "tolerance": 0.02
+          },
+          {
+            "label": "Stationäre Kondensatorspannung U_C",
+            "unit": "V",
+            "value": 4.12,
+            "tolerance": 0.02
+          },
+          {
+            "label": "Zeitkonstante τ",
+            "unit": "ms",
+            "value": 88.89,
+            "tolerance": 0.05
+          },
+          {
+            "label": "Kondensatorspannung U_C(2τ)",
+            "unit": "V",
+            "value": 3.56,
+            "tolerance": 0.02
+          }
+        ]
       }
     ]
   }
