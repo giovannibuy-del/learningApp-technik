@@ -1,0 +1,70 @@
+{
+  "id": "elektrotechnik-diode-rc-20261216",
+  "course": {
+    "title": "Elektrotechnik · Diode und RC-Glied",
+    "chapters": [
+      {
+        "title": "Strom durch eine leitende Diode",
+        "subtitle": "Diodenstrom in einer Reihenschaltung berechnen",
+        "content": "D1 ist in Durchlassrichtung eingebaut. Verwende das Modell mit konstanter Durchlassspannung. In der Reihenschaltung fliesst derselbe Strom durch Widerstand und Diode. Mit der Maschenregel findest du zuerst die Spannung über R1.",
+        "question": "Wie gross ist der Strom I_D durch die Diode? Gib das Ergebnis in Milliampere auf zwei Dezimalstellen gerundet an.",
+        "explanation": "Die Spannung am Widerstand beträgt U_R = 5,0 V − 0,70 V = 4,30 V. Damit ist I_D = U_R / R1 = 4,30 V / 330 Ω = 0,01303 A = 13,03 mA.",
+        "minutes": 3,
+        "format": "calculation",
+        "correct": 0,
+        "givens": [
+          "Gleichspannungsquelle: 5,0 V",
+          "R1 = 330 Ω",
+          "D1: Durchlassspannung U_F = 0,70 V"
+        ],
+        "diagram": {
+          "id": "ecc1ac3c-621d-43e7-9407-14a32f940a5e.png",
+          "alt": "Geschlossene Reihenschaltung aus 5-V-Quelle, R1 mit 330 Ohm und Diode D1 in Durchlassrichtung. Der Strompfeil zeigt im oberen Zweig nach rechts."
+        },
+        "answers": [
+          {
+            "label": "Diodenstrom I_D",
+            "unit": "mA",
+            "value": 13.03,
+            "tolerance": 0.05
+          }
+        ]
+      },
+      {
+        "title": "Kondensatorspannung nach 2τ",
+        "subtitle": "Aufladen eines Kondensators berechnen",
+        "content": "Der Kondensator ist zu Beginn entladen. S1 schliesst zum Zeitpunkt t = 0. Die Zeitkonstante ist τ = R · C. Beim Aufladen an einer konstanten Gleichspannung gilt U_C(t) = U_Quelle · (1 − e^(−t/τ)). Wandle beim Berechnen von τ Mikrofarad in Farad um.",
+        "question": "Berechne die Zeitkonstante τ und die Kondensatorspannung U_C nach genau zwei Zeitkonstanten. Runde die Spannung auf zwei Dezimalstellen.",
+        "explanation": "τ = 10 000 Ω · 0,000100 F = 1,00 s. Nach 2τ sind 2,00 s vergangen. U_C(2τ) = 5,0 V · (1 − e⁻²) ≈ 4,32 V. Der Kondensator hat damit rund 86,5 % der Quellenspannung erreicht.",
+        "minutes": 4,
+        "format": "calculation",
+        "correct": 0,
+        "givens": [
+          "Gleichspannungsquelle: 5,0 V",
+          "S1 schliesst bei t = 0",
+          "R1 = 10 kΩ",
+          "C1 = 100 µF",
+          "Anfangsspannung U_C(0) = 0 V"
+        ],
+        "diagram": {
+          "id": "513ba829-465f-4eea-85c3-62816ccbe6c2.png",
+          "alt": "RC-Ladeschaltung mit 5-V-Quelle, Schalter S1, R1 mit 10 Kiloohm und C1 mit 100 Mikrofarad. U_C wird über C1 mit Plus am oberen Anschluss gemessen."
+        },
+        "answers": [
+          {
+            "label": "Zeitkonstante τ",
+            "unit": "s",
+            "value": 1,
+            "tolerance": 0.01
+          },
+          {
+            "label": "Kondensatorspannung nach 2τ",
+            "unit": "V",
+            "value": 4.32,
+            "tolerance": 0.01
+          }
+        ]
+      }
+    ]
+  }
+}
