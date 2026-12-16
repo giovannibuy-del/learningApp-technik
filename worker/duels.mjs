@@ -103,8 +103,8 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const responses = data.responses[data.round];
     const player = ids(row).indexOf(user.id);
     if (['playing', 'feedback'].includes(row.status)) {
-      const { title, question, format, answers, correct, explanation, language, givens, diagram } = data.questions[data.round];
-      output.question = { title, text: question, format, language: language ?? data.language, options: format === 'fill' ? [] : format==='calculation'?answers.map(({label,unit})=>({label,unit})):answers, givens, diagram };
+      const { title, question, questionHtml, format, answers, correct, explanation, language, givens, diagram } = data.questions[data.round];
+      output.question = { title, text: question, html: questionHtml, format, language: language ?? data.language, options: format === 'fill' ? [] : format==='calculation'?answers.map(({label,unit})=>({label,unit})):answers, givens, diagram };
       output.answered = responses[player] !== null;
       if (row.status === 'feedback') {
         output.solution = { answer: format==='calculation'?answers:answers[correct], explanation, results: responses.map(answer => answer?.right ?? null) };
@@ -130,8 +130,8 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const { data: catalog } = await dataset(db);
     const topics = catalog.topics.filter(topic => selected.includes(topic.id) && isPractice(topic));
     if (topics.length !== selected.length) fail(400, 'Wähle freigegebene HTML- oder CSS-Lernpfade.');
-    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, format, answers, correct, explanation, givens, diagram }) =>
-      ({ title, question, format, answers, correct, explanation, givens, diagram, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
+    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, questionHtml, format, answers, correct, explanation, givens, diagram }) =>
+      ({ title, question, questionHtml, format, answers, correct, explanation, givens, diagram, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
     for(let index=questions.length-1;index>0;index--){
       const swapIndex=Math.floor(Math.random()*(index+1));
       [questions[index],questions[swapIndex]]=[questions[swapIndex],questions[index]];

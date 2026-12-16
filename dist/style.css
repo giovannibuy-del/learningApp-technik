@@ -99,3 +99,16 @@ button.danger-button:hover { background: #fff0f0; }
 .calculation-fields label {display:grid;gap:4px;max-width:440px}
 .calculation-fields input {padding:8px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--surface,var(--glass))}
 .calculation-givens {padding-inline-start:22px;overflow-wrap:anywhere}
+
+.question-tools {margin-bottom:6px}
+#question-rich-text {
+  min-height:9rem;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--surface,var(--glass));
+  color:var(--ink);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+#question-rich-text:focus-visible {outline:2px solid var(--accent,var(--purple));outline-offset:2px}

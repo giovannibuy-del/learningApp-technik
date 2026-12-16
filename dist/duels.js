@@ -98,7 +98,7 @@ function duelDetails(game) {
       : question.options.map((option, index) =>
         `<label class="choice"><input name="answer" value="${index}" type="radio" required><span>${esc(option)}</span></label>`).join('');
     detail = `<h3>Frage ${game.round}/${game.total} · ${esc(question.title)}</h3>
-      <div class="question-prompt">${questionPrompt(question.text, question.language)}</div>`;
+      <div class="question-prompt">${questionPrompt(question.text, question.language, question.html)}</div>`;
     if (game.solution) {
       detail += `<div class="feedback" role="status"><div><strong>Lösung</strong> ${question.format==='calculation'?calculationSolution(game.solution.answer):question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</div>
         <p>${esc(game.solution.explanation)}</p><ul>${game.players.map((player, index) =>
