@@ -114,3 +114,19 @@ button.danger-button:hover { background: #fff0f0; }
 .rich-editor-input:focus-visible {outline:2px solid var(--accent,var(--purple));outline-offset:2px}
 
 .formatted-text {white-space:pre-wrap;overflow-wrap:anywhere}
+
+.rich-editor-input pre, .code-panel pre {
+  overflow-x:auto;
+  white-space:pre;
+  tab-size:2;
+}
+.rich-editor-input pre {
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+#code-block-source {
+  width:100%;
+  font-family:ui-monospace,monospace;
+  white-space:pre;
+}

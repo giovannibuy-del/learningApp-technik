@@ -341,17 +341,38 @@ function highlightHtml(source){
  }
  return result+esc(source.slice(end));
 }
+function highlightCss(source){
+ const tokens=/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@[\w-]+|(?:--)?[a-z_-][\w-]*(?=\s*:)|#[\w-]+|-?(?:\d*\.)?\d+(?:[a-z]+|%)?/gi;
+ let result='',end=0;
+ for(const match of source.matchAll(tokens)){
+   const value=match[0];
+   const type=value.startsWith('/*')?'comment':/^["'#0-9]|^-?\.?\d/.test(value)?'value':
+     value.startsWith('@')?'tag':'attribute';
+   result+=esc(source.slice(end,match.index))+`<span class="code-token-${type}">${esc(value)}</span>`;
+   end=match.index+value.length;
+ }
+ return result+esc(source.slice(end));
+}
+function renderFormattedHtml(html){
+ const safe=safeQuestionHtml(html);
+ return safe.replace(/<pre><code class="language-(html|css)">([^<>]*)<\/code><\/pre>/g,(_,language,encoded)=>{
+   const entities={amp:'&',lt:'<',gt:'>',nbsp:' '};
+   const source=encoded.replace(/&(amp|lt|gt|nbsp);/g,(_,name)=>entities[name]);
+   return `<figure class="code-panel"><figcaption>${language.toUpperCase()}</figcaption><pre class="question-code"><code>${language==='html'?highlightHtml(source):highlightCss(source)}</code></pre></figure>`;
+ });
+}
+
 // Allow only formatting tags without attributes, including when loading imported questions.
 function safeQuestionHtml(html){
- return String(html).split(/(<br>|<\/?(?:b|i|u|strong|em|sub|sup|p|div|ul|ol|li)>)/g)
+ return String(html).split(/(<br>|<code class="language-(?:html|css)">|<\/?(?:b|i|u|strong|em|sub|sup|p|div|ul|ol|li|pre|code)>)/g)
    .map((part,index)=>index%2?part:part.replace(/</g,'&lt;').replace(/>/g,'&gt;')).join('');
 }
 function formattedChapterText(chapter,key){
  const html=chapter[key+'Html'];
- return html?safeQuestionHtml(html):esc(chapter[key]);
+ return html?renderFormattedHtml(html):esc(chapter[key]);
 }
 function questionPrompt(question, language='HTML', html){
- if(html)return safeQuestionHtml(html);
+ if(html)return renderFormattedHtml(html);
  const blocks=[];
  for(const line of question.trim().split(/\r?\n/)){
    if(!line.trim())continue;
@@ -716,6 +737,8 @@ function richTextField(chapter,key,id,label,limit){
               ['superscript','Hochgestellt','x²'],['insertUnorderedList','Aufzählung','• Liste'],
               ['insertOrderedList','Nummerierte Liste','1. Liste'],['removeFormat','Formatierung entfernen','Format löschen']]
                 .map(([command,label,icon])=>`<button type="button" data-question-command="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
+             <button type="button" data-code-language="html">HTML-Codeblock</button>
+             <button type="button" data-code-language="css">CSS-Codeblock</button>
            </div>
            <div id="${id}-rich-text" class="rich-editor-input" contenteditable="true" role="textbox" aria-label="${label}" aria-multiline="true"></div>
          </div>
@@ -825,6 +848,26 @@ async function readEditorVideo(form, old) {
  return { kind, id:result.id };
 }
 
+function openCodeBlockDialog(language,initial,insert){
+ const dialog=document.createElement('dialog');
+ dialog.innerHTML=`<form method="dialog">
+   <label for="code-block-source">${language.toUpperCase()}-Code</label>
+   <textarea id="code-block-source" rows="10" spellcheck="false" required></textarea>
+   <div class="lesson-actions"><button type="submit" class="primary" value="insert">Übernehmen</button>
+   <button type="submit" class="secondary" value="cancel" formnovalidate>Abbrechen</button></div>
+ </form>`;
+ const input=dialog.querySelector('textarea');
+ input.value=initial;
+ document.body.appendChild(dialog);
+ dialog.addEventListener('close',()=>{
+   const source=input.value;
+   dialog.remove();
+   if(dialog.returnValue==='insert'&&source.trim())insert(source);
+ },{once:true});
+ dialog.showModal();
+ input.focus();
+}
+
 function mountRichEditor(form,key,id){
  const field=form.querySelector?.('#'+id);
  const editor=form.querySelector?.('#'+id+'-rich-text');
@@ -851,16 +894,51 @@ function mountRichEditor(form,key,id){
      changed=true;
    };
  });
+ wrapper.querySelectorAll('[data-code-language]').forEach(button=>{
+   button.onmousedown=event=>event.preventDefault();
+   button.onclick=()=>{
+     const selection=window.getSelection();
+     const range=selection?.rangeCount&&editor.contains(selection.anchorNode)&&editor.contains(selection.focusNode)
+       ?selection.getRangeAt(0).cloneRange():null;
+     const anchor=selection?.anchorNode;
+     const block=(anchor?.nodeType===1?anchor:anchor?.parentElement)?.closest('pre');
+     const existing=block&&editor.contains(block)?block.querySelector('code'):null;
+     const language=button.dataset.codeLanguage;
+     openCodeBlockDialog(language,existing?.textContent??range?.toString()??'',source=>{
+       editor.focus();
+       if(existing){
+         existing.className='language-'+language;
+         existing.textContent=source;
+       }else{
+         const target=range??document.createRange();
+         if(!range){
+           target.selectNodeContents(editor);
+           target.collapse(false);
+         }
+         selection.removeAllRanges();
+         selection.addRange(target);
+         document.execCommand('insertHTML',false,`<pre><code class="language-${language}">${esc(source)}</code></pre><p><br></p>`);
+       }
+       changed=true;
+     });
+   };
+ });
  return ()=>{
    if(!changed)return {text:field.value,html:storedHtml};
    const text=editor.innerText.trim();
    const copy=editor.cloneNode(true);
+   const liveBlocks=editor.querySelectorAll('pre > code');
+   copy.querySelectorAll('pre > code').forEach((code,index)=>{
+     code.textContent=liveBlocks[index].innerText;
+   });
    for(const element of copy.querySelectorAll('*')){
-     if(!/^(B|I|U|STRONG|EM|SUB|SUP|P|DIV|BR|UL|OL|LI)$/.test(element.tagName)){
+     if(!/^(B|I|U|STRONG|EM|SUB|SUP|P|DIV|BR|UL|OL|LI|PRE|CODE)$/.test(element.tagName)){
        element.replaceWith(...element.childNodes);
        continue;
      }
+     const codeLanguage=element.tagName==='CODE'&&/^language-(html|css)$/.test(element.className)?element.className:null;
      for(const {name} of [...element.attributes])element.removeAttribute(name);
+     if(codeLanguage)element.className=codeLanguage;
    }
    const html=copy.innerHTML;
    return {text,html:html===esc(text)?undefined:html};

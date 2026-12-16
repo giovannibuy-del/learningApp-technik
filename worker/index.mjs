@@ -92,7 +92,7 @@ function validVideo(video) {
   return video.kind === 'upload' && mediaId.test(video.id);
 }
 function validFormattedText(html,limit){
- return html===undefined||(text(html,limit)&&!/[<>]/.test(html.replace(/<br>|<\/?(?:b|i|u|strong|em|sub|sup|p|div|ul|ol|li)>/g,'')));
+ return html===undefined||(text(html,limit)&&!/[<>]/.test(html.replace(/<br>|<code class="language-(?:html|css)">|<\/?(?:b|i|u|strong|em|sub|sup|p|div|ul|ol|li|pre|code)>/g,'')));
 }
 function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validFormattedText(c.questionHtml,12000)&&validFormattedText(c.contentHtml,500000)&&validFormattedText(c.explanationHtml,60000)&&validVideo(c.video)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
 function validMiloQuips(quips) {

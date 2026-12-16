@@ -1,2 +1,12 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');const elements={};const element=k=>elements[k]??=( {innerHTML:'',textContent:'',classList:{toggle(){},add(){},remove(){}},dataset:{},files:[],scrollIntoView(){}} );const memory={};const context={document:{querySelector:element,querySelectorAll:()=>[]},localStorage:{getItem:k=>memory[k]??null,setItem:(k,v)=>memory[k]=v},window:{scrollTo(){},scrollY:0},setTimeout,clearTimeout,console,FormData:class {constructor(){this.get=()=>context.selectedAnswer}},confirm:()=>true};vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../dist/app.js','utf8'),context);const run=s=>vm.runInContext(s,context);
 assert(run('valid(state)'));assert(run('percent()')===0);assert(element('#content').innerHTML.includes('Lernreise starten'));run('openChapter(0)');assert(element('#content').innerHTML.includes('Wetter und Klima'));context.selectedAnswer='0';element('#quiz-form').onsubmit({preventDefault(){}});assert(run('state.done.length')===0);assert(element('#content').innerHTML.includes('Noch nicht ganz'));context.selectedAnswer='1';element('#quiz-form').onsubmit({preventDefault(){}});assert(run('state.done.includes(0)'));assert(run('percent()')===20);assert(element('#content').innerHTML.includes('Genau richtig'));run("navigate('review')");assert(element('#content').innerHTML.includes('Grundlagen'));run("navigate('admin');addChapter()");assert(run('state.course.chapters.length')===6);assert(run('valid(state)'));assert(run("esc('<script>')")==='&lt;script&gt;');assert(!run("valid({...state,activeTopic:99})"));assert(memory['lumio-learning-v1']);console.log('PASS: home, navigation, wrong/right quiz responses, progress, review, editor creation, persistence, escaping and import validation.');
+const codeExample='<pre><code class="language-html">&lt;script&gt;alert(1)&lt;/script&gt;\n  &lt;p&gt;&amp;amp;&lt;/p&gt;</code></pre>';
+const htmlBlock=run(`renderFormattedHtml(${JSON.stringify(codeExample)})`);
+assert(htmlBlock.includes('code-token-tag">&lt;script'));
+assert(!htmlBlock.includes('<script>'));
+assert(htmlBlock.includes('&amp;amp;'));
+assert(htmlBlock.includes('\n  <span'));
+const cssBlock=run(`renderFormattedHtml('<pre><code class="language-css">p { color: #aabbcc; }</code></pre>')`);
+assert(cssBlock.includes('<figcaption>CSS</figcaption>'));
+assert(cssBlock.includes('code-token-attribute">color'));
+assert(cssBlock.includes('code-token-value">#aabbcc'));
