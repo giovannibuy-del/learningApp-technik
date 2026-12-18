@@ -72,31 +72,50 @@ let updateFeedbackInboxLinks;
   dialog.className = 'feedback-dialog';
   dialog.setAttribute('aria-labelledby', 'feedback-title');
   dialog.innerHTML = `
-    <header class="duel-row">
-      <h2 id="feedback-title">Rückmeldung</h2>
-      <button type="button" class="secondary" data-feedback-close>Schliessen</button>
-    </header>
-    ${hasInbox ? `<div class="lesson-actions">
-      <button type="button" class="secondary" data-feedback-view="compose">Meldung schreiben</button>
-      <button type="button" class="secondary" data-feedback-view="inbox">Postfach</button>
+    <div class="feedback-dialog-header">
+      <div class="feedback-dialog-heading">
+        <span class="feedback-dialog-icon" aria-hidden="true">✉</span>
+        <h2 id="feedback-title">Rückmeldung</h2>
+      </div>
+      <button type="button" class="icon-button feedback-close" data-feedback-close aria-label="Schliessen" title="Schliessen">×</button>
+    </div>
+    ${hasInbox ? `<div class="feedback-switcher" role="group" aria-label="Rückmeldung und Postfach">
+      <button type="button" data-feedback-view="compose">Meldung schreiben</button>
+      <button type="button" data-feedback-view="inbox">Postfach</button>
     </div>` : ''}
-    <form>
-      <label for="feedback-category">Worum geht es?</label>
-      <select id="feedback-category" name="category">
-        ${Object.entries(categories).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}
-      </select>
+    <form class="feedback-compose">
+      <div class="feedback-field">
+        <label for="feedback-category">Worum geht es?</label>
+        <select id="feedback-category" name="category">
+          ${Object.entries(categories).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}
+        </select>
+      </div>
       <fieldset data-feedback-content>
-        <legend>Lerninhalt auswählen</legend>
-        <label for="feedback-topic">Lernpfad</label>
-        <select id="feedback-topic" name="topicId" required></select>
-        <label for="feedback-chapter">Aufgabe</label>
-        <select id="feedback-chapter" name="chapter"></select>
-        ${isAdmin ? '<label for="feedback-group">Empfängerklasse</label><select id="feedback-group" name="groupId" required></select>' : ''}
+        <legend>Lerninhalt</legend>
+        <div class="feedback-fields-grid">
+          <div class="feedback-field feedback-topic-field">
+            <label for="feedback-topic">Lernpfad</label>
+            <select id="feedback-topic" name="topicId" required></select>
+          </div>
+          <div class="feedback-field">
+            <label for="feedback-chapter">Aufgabe</label>
+            <select id="feedback-chapter" name="chapter"></select>
+          </div>
+          ${isAdmin ? `<div class="feedback-field">
+            <label for="feedback-group">Empfängerklasse</label>
+            <select id="feedback-group" name="groupId" required></select>
+          </div>` : ''}
+        </div>
       </fieldset>
-      <p data-feedback-destination></p>
-      <label for="feedback-comment">Kommentar</label>
-      <textarea id="feedback-comment" name="comment" rows="4" maxlength="3000" required></textarea>
-      <button type="submit" class="primary">Meldung senden</button>
+      <div class="feedback-field">
+        <label for="feedback-comment">Kommentar</label>
+        <textarea id="feedback-comment" name="comment" rows="4" maxlength="3000" required
+          placeholder="Was möchtest du melden oder verbessern?"></textarea>
+      </div>
+      <div class="feedback-form-actions">
+        <p data-feedback-destination></p>
+        <button type="submit" class="primary">Meldung senden</button>
+      </div>
       <p role="status" data-feedback-status></p>
     </form>
     ${hasInbox ? '<section data-feedback-inbox hidden aria-label="Postfach"></section>' : ''}
@@ -132,7 +151,7 @@ let updateFeedbackInboxLinks;
     const isContent = category.value === 'content';
     content.hidden = content.disabled = !isContent;
     form.querySelector('[data-feedback-destination]').textContent = isContent
-      ? 'Empfänger: Klassenlehrer der zugehörigen Klasse.' : 'Empfänger: Administration.';
+      ? 'An die Klassenlehrperson' : 'An die Administration';
     send.disabled = sending || (isContent && (!topic.value || (isAdmin ? !group.value : !sessionUser.group_id)));
   }
 
@@ -142,6 +161,7 @@ let updateFeedbackInboxLinks;
   dialog.querySelector('[data-feedback-close]').onclick = () => dialog.close();
 
   function showPanel(panel) {
+    dialog.querySelector('#feedback-title').textContent=panel==='inbox'?'Postfach':'Rückmeldung';
     form.hidden = panel !== 'compose';
     if (inbox) inbox.hidden = panel !== 'inbox';
     dialog.querySelectorAll('[data-feedback-view]').forEach(control => {
@@ -208,7 +228,7 @@ let updateFeedbackInboxLinks;
     try {
       const data = await api('/api/feedback/inbox?page='+page,'GET',undefined,false);
       if (request !== inboxRequest || !dialog.open) return;
-      inbox.innerHTML = `<h3>Postfach</h3>
+      inbox.innerHTML = `
         ${data.messages.length ? data.messages.map(message => `
           <details class="glass feedback-message" data-feedback-id="${esc(message.id)}">
             <summary><strong>${esc(categories[message.category])}</strong>${message.read?'':' <span class="feedback-new">Neu</span>'}
@@ -218,7 +238,7 @@ let updateFeedbackInboxLinks;
             ${message.className?`<p class="feedback-message-meta">${esc(message.className)}</p>`:''}
             <p class="feedback-message-comment">${esc(message.comment)}</p>
             <p role="status" data-feedback-read-status></p>
-          </details>`).join('') : '<p>Keine Meldungen vorhanden.</p>'}
+          </details>`).join('') : '<p class="feedback-empty">Keine Meldungen vorhanden.</p>'}
         <div class="lesson-actions">
           ${page>0 ? '<button type="button" class="secondary" data-inbox-page="previous">Neuere Meldungen</button>' : ''}
           ${data.more ? '<button type="button" class="secondary" data-inbox-page="next">Ältere Meldungen</button>' : ''}
