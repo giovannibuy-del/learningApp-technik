@@ -1,5 +1,5 @@
 import {createWorker} from '../worker/index.mjs';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import os from 'node:os';import path from 'node:path';
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0003_solution_views'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0003_solution_views','0006_solution_view_sources'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
 const python=`import sqlite3,json,sys\np=json.load(sys.stdin)\nc=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row\nif 'schema' in p:c.executescript(p['schema']);c.commit();print('{}');sys.exit()\nr=[]\ntry:\n for q in p['queries']:\n  cur=c.execute(q['sql'],q['args']);rows=[dict(x) for x in cur.fetchall()];r.append({'results':rows,'meta':{'changes':max(0,cur.rowcount)}})\n c.commit();print(json.dumps(r))\nexcept Exception:\n c.rollback();raise\n`;
 function sql(queries){const r=spawnSync('python',['-c',python],{input:JSON.stringify({file,queries}),encoding:'utf8'});if(r.status)throw Error(r.stderr);return JSON.parse(r.stdout)}
 spawnSync('python',['-c',python],{input:JSON.stringify({file,schema})});
@@ -44,7 +44,12 @@ for(let attempt=1;attempt<=3;attempt++){
 }
 const unlocked=(await freshState('alice')).topics[0].automaticSolutions[0];
 assert.equal(unlocked.explanationHtml,formatted.explanationHtml);
-assert.equal(sql([{sql:'SELECT views FROM solution_views WHERE topic_id=? AND chapter=0',args:[first]}])[0].results[0].views,1);
+// Simulate one pre-migration view without source metadata.
+sql([{sql:'UPDATE solution_views SET views=views+1 WHERE topic_id=? AND chapter=0',args:[first]}]);
+assert.equal((await req('/api/solution','alice','POST',{topicId:first,chapter:0})).status,200);
+const dashboard=await (await req('/api/learning-dashboard','owner')).json();
+const counts=dashboard.students.find(student=>student.name==='alice').topics[0].solutions[0];
+assert.deepEqual([counts.views,counts.manual,counts.automatic,counts.unknown],[3,1,1,1]);
 res=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer});assert.equal(res.status,200);alice=await res.json();assert(alice.topics[0].done.includes(0));const bob=await (await req('/api/state','bob')).json();assert.equal(bob.topics[0].done.length,0);assert.equal((await req('/api/members','owner','PUT',{email:users.owner[1],name:'owner',role:'user',active:false})).status,400);
 await req('/api/assignments','owner','PUT',{groupId:a,topicIds:[]});alice=await (await req('/api/state','alice')).json();assert.equal(alice.topics.length,0);assert.equal((await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer})).status,403);
 await req('/api/members','owner','PUT',{email:users.alice[1],name:'alice',role:'user',groupId:a,active:false});assert.equal((await req('/api/state','alice')).status,403);assert.equal((await req('/app.js','alice')).status,403);

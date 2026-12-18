@@ -136,12 +136,14 @@ function checkAnswer(chapter, value){
  return { answer, right };
 }
 export function createWorker(assets,seed,validateGame=game=>game===undefined){
- async function solutionViewWrite(db,memberId,topicId,index,chapter){
+ async function solutionViewWrite(db,memberId,topicId,index,chapter,source){
    return db.prepare(`
-     INSERT INTO solution_views(member_id,topic_id,chapter,revision,last_viewed_at)
-     VALUES(?,?,?,?,?) ON CONFLICT(member_id,topic_id,chapter,revision) DO UPDATE
-     SET views=views+1,last_viewed_at=excluded.last_viewed_at
-   `).bind(memberId,topicId,index,await solutionRevision(chapter),Date.now());
+     INSERT INTO solution_views(member_id,topic_id,chapter,revision,last_viewed_at,manual_views,automatic_views)
+     VALUES(?,?,?,?,?,?,?) ON CONFLICT(member_id,topic_id,chapter,revision) DO UPDATE
+     SET views=views+1,last_viewed_at=excluded.last_viewed_at,
+       manual_views=manual_views+excluded.manual_views,
+       automatic_views=automatic_views+excluded.automatic_views
+   `).bind(memberId,topicId,index,await solutionRevision(chapter),Date.now(),Number(source==='manual'),Number(source==='automatic'));
  }
  async function dataset(db){let row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first();if(!row){const data={topics:seed.topics.map(t=>({id:t.id||uuid(),course:t.course})),companion:seed.companion};await db.prepare('INSERT OR IGNORE INTO app_state(id,data,version) VALUES(1,?,1)').bind(JSON.stringify(data)).run();row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first()}let stored=JSON.parse(row.data);const token=stored.token;if(stored.chunks){const chunks=await db.prepare('SELECT data FROM state_chunks WHERE token=? ORDER BY part').bind(stored.token).all();if(chunks.results.length!==stored.chunks)fail(503,'Die Lerninhalte sind vorübergehend nicht verfügbar.');stored=JSON.parse(chunks.results.map(c=>c.data).join(''))}return {data:stored,version:row.version,token}}
  async function identity(request,env){const uid=request.headers.get('oai-authenticated-user-id'),mail=request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();if(!uid||!mail)return null;if(!env.DB||!env.OWNER_EMAIL)fail(503,'Die Benutzerverwaltung wird eingerichtet.');const db=env.DB;
@@ -181,7 +183,8 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      if (await revisions.get(chapter) !== row.revision) continue;
      const key = JSON.stringify([row.member_id, row.topic_id]);
      if (!byTopic.has(key)) byTopic.set(key, []);
-     byTopic.get(key).push({ chapter: row.chapter, title: chapter.title, views: row.views, lastViewedAt: row.last_viewed_at });
+     byTopic.get(key).push({ chapter: row.chapter, title: chapter.title, views: row.views, manual: row.manual_views, automatic: row.automatic_views,
+       unknown: row.views-row.manual_views-row.automatic_views, lastViewedAt: row.last_viewed_at });
    }
    const byMember=new Map(members.results.map(m=>[m.id,{id:m.id,name:m.name,active:!!m.active,group:m.group_name,topics:[]}]));
    for(const row of assigned.results){
@@ -400,7 +403,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    const { data } = await dataset(db);
    const chapter = data.topics.find(topic => topic.id === b.topicId)?.course.chapters[b.chapter];
    if (!chapter) fail(404, 'Aufgabe nicht gefunden.');
-   if(!isAdmin)await (await solutionViewWrite(db,user.id,b.topicId,b.chapter,chapter)).run();
+   if(!isAdmin)await (await solutionViewWrite(db,user.id,b.topicId,b.chapter,chapter,'manual')).run();
    return json(lessonSolution(chapter));
  }
  if(url.pathname==='/api/quiz'&&request.method==='POST'){
@@ -424,7 +427,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    topic.practice[b.chapter]=entry;
    const progress=progressWrite(db,user.user_id,topic,current,course);
    if(!isAdmin&&b.skip!==true&&entry.last==='wrong'&&entry.wrong===3){
-     const view=await solutionViewWrite(db,user.id,b.topicId,b.chapter,chapter);
+     const view=await solutionViewWrite(db,user.id,b.topicId,b.chapter,chapter,'automatic');
      await db.batch([progress,view]);
    }else await progress.run();
    return json(await visible(db,user));

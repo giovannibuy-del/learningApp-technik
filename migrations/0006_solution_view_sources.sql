@@ -1,0 +1,2 @@
+ALTER TABLE solution_views ADD COLUMN manual_views INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE solution_views ADD COLUMN automatic_views INTEGER NOT NULL DEFAULT 0;

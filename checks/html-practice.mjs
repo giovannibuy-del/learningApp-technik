@@ -19,6 +19,7 @@ const seed = { topics: [...htmlPractice, oldTopic], companion };
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0003_solution_views.sql', import.meta.url), 'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0006_solution_view_sources.sql', import.meta.url), 'utf8'));
 sqlite.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
 
 function prepare(sql, args = []) {

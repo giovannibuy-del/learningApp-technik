@@ -324,7 +324,7 @@ async function renderLearningDashboard(){
          ${student.topics.length?student.topics.map(topic=>`<div class="dashboard-topic"><h3>${esc(topic.title)} · ${topic.solved}/${topic.total}</h3>
            ${topic.difficulties.length?`<ul>${topic.difficulties.map(item=>`<li>${esc(item.title)} · ${item.wrong} Fehlversuche · ${item.skips} übersprungen · ${item.pending?'Wiederholung offen':'inzwischen gelöst'}</li>`).join('')}</ul>`:''}
            ${(topic.solutions??[]).length?`<h4>Lösungsabrufe</h4><ul>${topic.solutions.map(item=>`<li>
-             ${esc(item.title)} · ${item.views}× geöffnet · zuletzt ${new Date(item.lastViewedAt).toLocaleString('de-CH')}</li>`).join('')}</ul>`:''}
+             ${esc(item.title)} · ${item.manual}× selbst geöffnet · ${item.automatic}× nach drei Fehlversuchen angezeigt${item.unknown?` · ${item.unknown}× Herkunft unbekannt`:''} · zuletzt ${new Date(item.lastViewedAt).toLocaleString('de-CH')}</li>`).join('')}</ul>`:''}
          </div>`).join(''):'<p>Keine Lernpfade freigegeben.</p>'}
        </details>`;
      }).join('');
