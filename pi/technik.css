@@ -1152,3 +1152,33 @@ dialog input[readonly] {
 .practice-entry {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .practice-entry .practice-row {flex:1 1 12rem;min-width:0;margin:0}
 .practice-entry .practice-content {flex:0 0 auto}
+
+/* Leave the track transparent so the panel's glass stays visible. */
+:root {
+  --scroll-grip: #b3d8e681;
+  --scroll-grip-light: #f0fcffb3;
+  --scroll-grip-edge: #e3f6ff63;
+}
+:root[data-site-theme="nature"] {
+  --scroll-grip: #526d53a6;
+  --scroll-grip-light: #869f74d6;
+  --scroll-grip-edge: #e8f5d9ac;
+}
+@media (forced-colors:none) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar {width:10px;height:10px}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner {background:transparent}
+    ::-webkit-scrollbar-thumb {
+      border:2px solid transparent;
+      border-radius:999px;
+      background:linear-gradient(135deg,var(--scroll-grip-light),var(--scroll-grip) 65%) padding-box;
+      box-shadow:inset 0 0 0 1px var(--scroll-grip-edge);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background:linear-gradient(135deg,var(--scroll-grip-light) 35%,var(--scroll-grip)) padding-box;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {scrollbar-width:thin;scrollbar-color:var(--scroll-grip) transparent}
+  }
+}
