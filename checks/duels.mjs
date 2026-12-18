@@ -25,9 +25,9 @@ const prepare = (sql, args = []) => ({
 });
 const assets = { '/duels.js': { type: 'text/javascript', text: '/* client */' } };
 const env = { DB: { prepare }, OWNER_EMAIL: 'owner@example.test' };
-async function request(user, path = '/api/duels', payload, status = 200) {
+async function request(user, path = '/api/duels', payload, status = 200, method = payload ? 'POST' : 'GET') {
   const response = await worker.fetch(new Request('https://lumio.test' + path, {
-    method: payload ? 'POST' : 'GET', body: JSON.stringify(payload),
+    method, body: JSON.stringify(payload),
     headers: {
       'oai-authenticated-user-id': user, 'oai-authenticated-user-email': user + '@example.test',
       'Content-Type': 'application/json', Origin: 'https://lumio.test'
@@ -142,8 +142,13 @@ try {
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM progress').get().count, 0);
   assert.equal((await request('owner')).counts.finished, 1);
 
+  await request('cara',url,{},404,'DELETE');
+  assert.equal((await request('anna',url,{},200,'DELETE')).ok,true);
+  await request('ben',url,undefined,404);
+  assert.equal((await request('owner')).counts.finished,undefined);
   const discarded = async (actor, action, expected) => {
     const { id } = await invite('anna', 'ben');
+    await request('owner','/api/duels/'+id,{},409,'DELETE');
     const result = await request(actor, '/api/duels/' + id, { action });
     assert.equal(result.status, expected);
   };

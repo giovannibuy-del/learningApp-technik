@@ -47,6 +47,10 @@ function duelWinner(game) {
   return game.winner ? `Gewonnen: ${esc(game.players.find(player => player.id === game.winner)?.name)}` : 'Unentschieden';
 }
 
+function duelDeleteButton(game){
+  return game.status==='finished'?`<button type="button" class="secondary danger-button" data-action="delete" data-id="${esc(game.id)}">Duell löschen</button>`:'';
+}
+
 function duelList(data) {
   const form = !duelAdmin && data.members?.length && data.topics?.length ? `
     <form class="admin-card glass duel-form" data-purpose="invite">
@@ -68,6 +72,7 @@ function duelList(data) {
       ${duelAdmin && ['playing', 'feedback'].includes(game.status) ? `<p>Frage ${game.round} von ${game.total}</p><ul>${duelScores(game)}</ul>` : ''}
       ${game.reason ? `<p>${esc(game.reason)}</p>` : ''}
       ${duelAdmin ? '' : `<button type="button" class="secondary" data-action="open" data-id="${esc(game.id)}">${game.status === 'pending' && game.players[1].id === sessionUser.id ? 'Einladung öffnen' : 'Duell öffnen'}</button>`}
+      ${duelDeleteButton(game)}
     </article>`).join('');
   const counts = Object.entries(duelStatus).map(([status, label]) =>
     `<span>${label} <strong>${data.counts?.[status] ?? 0}</strong></span>`).join('');
@@ -127,6 +132,7 @@ function duelFinale(game, rival) {
     ${timeDecided?'<p>Gleiche Punktzahl. Die schnellere Antwortzeit entscheidet.</p>':''}
     ${duelScoreboard(game,true)}
     <button class="primary" data-action="rematch" data-id="${esc(rival.id)}" data-topic="${esc(JSON.stringify(game.topicIds??[game.topicId]))}">Revanche anfragen</button>
+    ${duelDeleteButton(game)}
   </section>`;
 }
 
@@ -264,11 +270,30 @@ function showDuelLoading() {
   duelRoot.innerHTML = '<p role="status">Duelle werden geladen …</p>';
 }
 
+async function deleteDuel(button,id){
+  if(!confirm('Abgeschlossenes Duell löschen? Der Endstand wird für beide Teilnehmer dauerhaft entfernt.'))return;
+  const root=duelRoot;
+  button.disabled=true;
+  try {
+    await api('/api/duels/'+id,'DELETE',{},false);
+    if(view!=='duels'||root!==duelRoot)return;
+    if(duelSelection===id)duelSelection=null;
+    if(!duelSelection&&duelPage>0&&root.querySelectorAll('.duel-entry').length===1)duelPage--;
+    toast('Duell gelöscht.');
+    refreshDuels();
+  }catch(error){
+    if(view==='duels'&&root===duelRoot)duelError(error.message);
+  }finally{
+    button.disabled=false;
+  }
+}
+
 function clickDuelAction(event) {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action, id, topic } = button.dataset;
   duelError('');
+  if(action==='delete')return deleteDuel(button,id);
   if (action === 'back' || action === 'open') duelSelection = id || null;
   else if (action === 'previous' || action === 'next') duelPage += action === 'next' ? 1 : -1;
   else if (action === 'rematch') return sendDuelAction(button, '/api/duels', { opponentId: id, topicIds: JSON.parse(topic) });

@@ -234,9 +234,15 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
       return json({ duels, more, members: members.results, topics });
     }
     const match = /^\/api\/duels\/([a-f0-9-]{36})$/.exec(path);
-    if (!match || !['GET', 'POST'].includes(method)) return json({ error: 'Nicht gefunden.' }, 404);
+    if (!match || !['GET', 'POST', 'DELETE'].includes(method)) return json({ error: 'Nicht gefunden.' }, 404);
     const raw = await find(db, match[1]);
     if (!raw || (user.role !== 'admin' && !ids(raw).includes(user.id))) fail(404, 'Duell nicht gefunden.');
+    if (method === 'DELETE') {
+      if (raw.status !== 'finished') fail(409, 'Nur abgeschlossene Duelle können gelöscht werden.');
+      const result = await db.prepare("DELETE FROM duels WHERE id=? AND status='finished'").bind(raw.id).run();
+      if (!result.meta.changes) fail(404, 'Duell nicht gefunden.');
+      return json({ ok:true });
+    }
     if (method === 'POST' && user.role === 'admin') fail(403, 'Das Dashboard erlaubt nur Einsicht.');
     const body = method === 'POST' ? await input() : null;
     const { row, result } = await update(db, raw, body ? (record, now) => act(record, user, body, now) : undefined);
