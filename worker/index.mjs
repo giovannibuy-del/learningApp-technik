@@ -148,7 +148,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  async function dataset(db){let row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first();if(!row){const data={topics:seed.topics.map(t=>({id:t.id||uuid(),course:t.course})),companion:seed.companion};await db.prepare('INSERT OR IGNORE INTO app_state(id,data,version) VALUES(1,?,1)').bind(JSON.stringify(data)).run();row=await db.prepare('SELECT data,version FROM app_state WHERE id=1').first()}let stored=JSON.parse(row.data);const token=stored.token;if(stored.chunks){const chunks=await db.prepare('SELECT data FROM state_chunks WHERE token=? ORDER BY part').bind(stored.token).all();if(chunks.results.length!==stored.chunks)fail(503,'Die Lerninhalte sind vorübergehend nicht verfügbar.');stored=JSON.parse(chunks.results.map(c=>c.data).join(''))}return {data:stored,version:row.version,token}}
  async function identity(request,env){const uid=request.headers.get('oai-authenticated-user-id'),mail=request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();if(!uid||!mail)return null;if(!env.DB||!env.OWNER_EMAIL)fail(503,'Die Benutzerverwaltung wird eingerichtet.');const db=env.DB;
  if(mail===env.OWNER_EMAIL.toLowerCase()){await db.prepare("INSERT OR IGNORE INTO members(id,email,user_id,name,role,active) VALUES(?,?,?,?,'admin',1)").bind(uuid(),mail,uid,'Eigentümer').run();const owner=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first();if(!owner||owner.email!==mail)fail(403,'Das Eigentümerkonto konnte nicht eindeutig zugeordnet werden.');return {...owner,role:'admin',active:1,owner:true}}
- let member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first();if(!member){member=await db.prepare('SELECT * FROM members WHERE email=? AND user_id IS NULL AND active=1').bind(mail).first();if(member){await db.prepare('UPDATE members SET user_id=? WHERE id=? AND user_id IS NULL').bind(uid,member.id).run();member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first()}}return member&&member.active?member:{denied:true};}
+ let member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first();if(!member){member=await db.prepare('SELECT * FROM members WHERE email=? AND user_id IS NULL AND active=1').bind(mail).first();if(member){await db.prepare('UPDATE members SET user_id=? WHERE id=? AND user_id IS NULL').bind(uid,member.id).run();member=await db.prepare('SELECT * FROM members WHERE user_id=?').bind(uid).first()}}return member&&member.active?(member.role==='user'&&member.is_teacher?{...member,role:'teacher'}:member):{denied:true};}
  function readProgress(saved,course){
    if(saved?.revision!==signature(course))return {done:[],answers:{},practice:{},current:saved?.current||0};
    const practice={...saved.practice};
@@ -165,14 +165,14 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  async function learningDashboard(db){
    const {data}=await dataset(db), courses=new Map(data.topics.map(t=>[t.id,t.course]));
    const members=await db.prepare(`SELECT m.id,m.name,m.active,g.name AS group_name
-     FROM members m LEFT JOIN learning_groups g ON g.id=m.group_id WHERE m.role='user' ORDER BY m.name`).all();
+     FROM members m LEFT JOIN learning_groups g ON g.id=m.group_id WHERE m.role='user' AND m.is_teacher=0 ORDER BY m.name`).all();
    const assigned=await db.prepare(`SELECT m.id,a.topic_id,p.data FROM members m
      JOIN topic_assignments a ON a.group_id=m.group_id LEFT JOIN progress p ON p.user_id=m.user_id AND p.topic_id=a.topic_id
-     WHERE m.role='user'`).all();
+     WHERE m.role='user' AND m.is_teacher=0`).all();
    const opens = await db.prepare(`
      SELECT s.* FROM solution_views s JOIN members m ON m.id=s.member_id
      JOIN topic_assignments a ON a.group_id=m.group_id AND a.topic_id=s.topic_id
-     WHERE m.role='user'
+     WHERE m.role='user' AND m.is_teacher=0
    `).all();
    const byTopic = new Map();
    const revisions = new Map();
@@ -201,27 +201,36 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
    return {students:[...byMember.values()]};
  }
- async function visible(db,user){const {data,version}=await dataset(db);let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin')course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='calculation'){c.answers=c.answers.map(({label,unit})=>({label,unit}));c.correct=-1}else if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right){c.explanation='';delete c.explanationHtml;}});const automaticSolutions=Object.fromEntries(Object.entries(p.practice)
+ async function editableTopics(db,user){
+   if(!user.group_id)return new Set();
+   const rows=await db.prepare(`
+     SELECT a.topic_id FROM topic_assignments a WHERE a.group_id=? AND NOT EXISTS (
+       SELECT 1 FROM topic_assignments other WHERE other.topic_id=a.topic_id AND other.group_id<>a.group_id
+     )`).bind(user.group_id).all();
+   return new Set(rows.results.map(row=>row.topic_id));
+ }
+ async function visible(db,user){const {data,version}=await dataset(db);const editable=user.role==='teacher'?await editableTopics(db,user):null;let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin'&&!editable?.has(t.id))course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='calculation'){c.answers=c.answers.map(({label,unit})=>({label,unit}));c.correct=-1}else if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right){c.explanation='';delete c.explanationHtml;}});const automaticSolutions=Object.fromEntries(Object.entries(p.practice)
    .filter(([index,item])=>t.course.chapters[index]&&item.last==='wrong'&&item.wrong>=3)
    .map(([index])=>[index,lessonSolution(t.course.chapters[index])]));
- return {id:t.id,course,automaticSolutions,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
+ return {id:t.id,course,...(editable&&{editable:editable.has(t.id)}),automaticSolutions,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
  return {async fetch(request,env){try{const url=new URL(request.url);const user=await identity(request,env);if(!user)return url.pathname.startsWith('/api/')?json({error:'Bitte zuerst anmelden.'},401):page('Dein Lernraum wartet.','Melde dich an, um deine freigegebenen Lernbereiche zu sehen.');if(user.denied)return url.pathname.startsWith('/api/')?json({error:'Dein Konto wurde noch nicht freigegeben.'},403):(env.LOCAL_LOGIN?json({error:'Bitte deine Lehrperson oder deinen Admin, dein Konto freizugeben und einer Gruppe zuzuordnen.'},403):page('Noch keine Freigabe.','Bitte deine Lehrperson oder deinen Admin, dein ChatGPT-Konto einer Gruppe zuzuordnen.',403));
- const db=env.DB,isAdmin=user.role==='admin';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
+ const db=env.DB,isAdmin=user.role==='admin',isTeacher=user.role==='teacher';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
  const chatEnabled=async()=>{
-   if(user.role!=='user'||!user.group_id)return false;
+   if(isAdmin||!user.group_id)return false;
    const {data}=await dataset(db);
    return data.settings?.groupAppearance?.[user.group_id]?.chat===true;
  };
  if (url.pathname==='/api/group-chat' && request.method==='POST') {
-   if(!await chatEnabled())fail(403,'Der Chat ist für diese Gruppe ausgeschaltet.');
+   if(isAdmin||!user.group_id)fail(403,'Du bist keiner Kursgruppe zugewiesen.');
    const b=await input();
    if(!text(b.peerId)||b.peerId===user.id||!['read','send'].includes(b.action))fail(400,'Ungültige Chat-Anfrage.');
-   const peer=await db.prepare("SELECT name FROM members WHERE id=? AND group_id=? AND role='user' AND active=1")
+   const peer=await db.prepare("SELECT name,is_teacher FROM members WHERE id=? AND group_id=? AND role='user' AND active=1")
      .bind(b.peerId,user.group_id).first();
    if(!peer)fail(403,'Diese Person ist in deinem Gruppenchat nicht verfügbar.');
+   if(!isTeacher&&!peer.is_teacher&&!await chatEnabled())fail(403,'Der Chat ist für diese Gruppe ausgeschaltet.');
    const now=Date.now();
    if(b.action==='send'){
      if(!text(b.message,1000))fail(400,'Schreibe eine Nachricht mit höchstens 1000 Zeichen.');
@@ -243,7 +252,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }))});
  }
  if (url.pathname==='/api/presence' && request.method==='POST') {
-   if(user.role!=='user'||!user.group_id)return json({names:[]});
+   if(isAdmin||!user.group_id)return json({names:[]});
    const now=Date.now();
    await db.prepare(`
      INSERT INTO member_presence(member_id,group_id,seen_at)
@@ -253,23 +262,30 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      WHERE member_presence.group_id<>excluded.group_id OR member_presence.seen_at<excluded.seen_at-10000
    `).bind(now,user.id,user.group_id).run();
    const online=await db.prepare(`
-     SELECT m.id,m.name FROM member_presence p JOIN members m ON m.id=p.member_id
+     SELECT m.id,m.name,m.is_teacher FROM member_presence p JOIN members m ON m.id=p.member_id
      WHERE p.group_id=? AND m.group_id=p.group_id AND p.seen_at>? AND m.id<>?
        AND m.role='user' AND m.active=1 ORDER BY m.name COLLATE NOCASE,m.id
    `).bind(user.group_id,now-75000,user.id).all();
-   if(!await chatEnabled())return json({names:online.results.map(member=>member.name),online:online.results});
+   const groupChat=await chatEnabled();
+   const contacts=await db.prepare(`
+     SELECT id,name,is_teacher FROM members
+     WHERE group_id=? AND id<>? AND role='user' AND active=1 AND (is_teacher=1 OR ?=1)
+     ORDER BY name COLLATE NOCASE,id
+   `).bind(user.group_id,user.id,Number(isTeacher)).all();
+   if(!groupChat&&!contacts.results.length)return json({names:online.results.map(member=>member.name),online:online.results});
    const incoming=await db.prepare(`
-     SELECT m.id,m.name,COUNT(*) AS unread FROM group_chat_messages c JOIN members m ON m.id=c.sender_id
+     SELECT m.id,m.name,m.is_teacher,COUNT(*) AS unread FROM group_chat_messages c JOIN members m ON m.id=c.sender_id
      WHERE c.group_id=? AND c.recipient_id=? AND c.read_at IS NULL AND m.group_id=c.group_id AND m.role='user' AND m.active=1
+       AND (?=1 OR ?=1 OR m.is_teacher=1)
      GROUP BY m.id,m.name
-   `).bind(user.group_id,user.id).all();
-   return json({names:online.results.map(member=>member.name),chat:true,online:online.results,incoming:incoming.results});
+   `).bind(user.group_id,user.id,Number(groupChat),Number(isTeacher)).all();
+   return json({names:online.results.map(member=>member.name),chat:groupChat,online:online.results,contacts:contacts.results,incoming:incoming.results});
  }
  if(url.pathname==='/api/duels'||url.pathname.startsWith('/api/duels/'))return await duels(url.pathname,request.method,db,user,input,url.searchParams);
  if (url.pathname === '/api/media-access' && request.method === 'GET' && env.mediaExists) {
    const id = url.searchParams.get('id');
    if (id === null) {
-     requireAdmin();
+     if(!isTeacher||!user.group_id)requireAdmin();
      return json({ ok: true });
    }
    if (overviewImageId.test(id)) {
@@ -318,10 +334,27 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
  const groupDelete=url.pathname==='/api/groups'&&request.method==='DELETE';
  if(groupAppearanceSave||groupDelete||(url.pathname==='/api/state'&&request.method==='PUT')){
- requireAdmin();
+ const teacherSave=isTeacher&&user.group_id&&!groupAppearanceSave&&!groupDelete;
+ if(!teacherSave)requireAdmin();
  const inputData=await input();
  const old=await dataset(db);
  let b=inputData;
+ let teacherEdits=[];
+ if(teacherSave){
+   const incoming=inputData.topics;
+   if(!Array.isArray(incoming)||incoming.length>500||!incoming.every(topic=>validTopic(topic)&&validateGame(topic.course.game))
+     ||!Number.isInteger(inputData.version))fail(400,'Ungültige Lerninhalte.');
+   const editable=await editableTopics(db,user);
+   teacherEdits=incoming.filter(topic=>topic.id).map(topic=>topic.id);
+   if(teacherEdits.some(id=>typeof id!=='string'||!editable.has(id)))fail(403,'Dieser Lernpfad wird ausserhalb deiner Klasse verwendet.');
+   const replacements=new Map(incoming.filter(topic=>topic.id).map(topic=>[topic.id,topic]));
+   if(replacements.size!==teacherEdits.length)fail(400,'Doppelter Lernpfad.');
+   b={...old.data,version:inputData.version,topics:[
+     ...old.data.topics.map(topic=>replacements.get(topic.id)??topic),
+     ...incoming.filter(topic=>!topic.id)
+   ]};
+   if(b.topics.length>500)fail(400,'Die maximale Anzahl Lernpfade ist erreicht.');
+ }
  if(groupAppearanceSave||groupDelete){
    const {groupId,appearance}=inputData;
    if(!text(groupId,100)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(groupId).first()) {
@@ -335,7 +368,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      groups.set(groupId,appearance);
    }
    b={...old.data,settings:{...defaults,groupAppearance:Object.fromEntries(groups)},version:old.version};
- }else if(!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version)){
+ }else if(!teacherSave&&(!Array.isArray(b.topics)||b.topics.length>500||!b.topics.every(topic=>validTopic(topic)&&validateGame(topic.course.game))||!validCompanion(b.companion)||!Number.isInteger(b.version))){
    fail(400,'Ungültige Lerninhalte.');
  }
  const settings = b.settings === undefined ? old.data.settings : b.settings;
@@ -382,7 +415,22 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    writes.push(db.prepare(`DELETE FROM topic_assignments WHERE group_id=? AND ${guard}`).bind(inputData.groupId,b.version));
    writes.push(db.prepare(`DELETE FROM learning_groups WHERE id=? AND ${guard}`).bind(inputData.groupId,b.version));
  }
- writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?').bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version));const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(groupAppearanceSave||groupDelete?{settings,version:b.version+1}:await visible(db,user))}
+ let teacherGuard='',teacherParams=[];
+ if(teacherSave){
+   teacherGuard=` AND EXISTS (SELECT 1 FROM members WHERE id=? AND group_id=? AND active=1 AND role='user' AND is_teacher=1)
+     AND NOT EXISTS (SELECT 1 FROM json_each(?) edit WHERE
+       NOT EXISTS (SELECT 1 FROM topic_assignments WHERE topic_id=edit.value AND group_id=?)
+       OR EXISTS (SELECT 1 FROM topic_assignments WHERE topic_id=edit.value AND group_id<>?))`;
+   teacherParams=[user.id,user.group_id,JSON.stringify(teacherEdits),user.group_id,user.group_id];
+   for(const topic of topics.filter(topic=>!oldIds.has(topic.id))){
+     writes.push(db.prepare(`INSERT INTO topic_assignments(group_id,topic_id)
+       SELECT ?,? FROM app_state WHERE id=1 AND version=?${teacherGuard}`)
+       .bind(user.group_id,topic.id,b.version,...teacherParams));
+   }
+ }
+ writes.push(db.prepare('UPDATE app_state SET data=?,version=version+1 WHERE id=1 AND version=?'+teacherGuard)
+   .bind(chunks.length?JSON.stringify({token,chunks:chunks.length}):encoded,b.version,...teacherParams));
+ const results=await db.batch(writes);if(!results[results.length-1].meta.changes){if(chunks.length)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(token).run();fail(409,'Die Inhalte wurden inzwischen geändert. Bitte die Seite neu laden.')}if(old.token)await db.prepare('DELETE FROM state_chunks WHERE token=?').bind(old.token).run();return json(groupAppearanceSave||groupDelete?{settings,version:b.version+1}:await visible(db,user))}
  if(url.pathname==='/api/learning-dashboard'&&request.method==='GET'){
    requireAdmin();
    return json(await learningDashboard(db));
@@ -435,7 +483,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }else await progress.run();
    return json(await visible(db,user));
  }
- if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code, (SELECT email FROM student_recovery r WHERE r.member_id=m.id) AS recovery_email FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results,groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
+ if(url.pathname==='/api/access'&&request.method==='GET'){requireAdmin();const members=await db.prepare(env.STUDENT_CODES?'SELECT m.*, EXISTS (SELECT 1 FROM student_codes c WHERE c.member_id=m.id) AS course_code, (SELECT email FROM student_recovery r WHERE r.member_id=m.id) AS recovery_email FROM members m ORDER BY name':'SELECT id,email,name,role,group_id,active,user_id,is_teacher FROM members ORDER BY name').all(),groups=await db.prepare('SELECT id,name FROM learning_groups ORDER BY name').all(),assignments=await db.prepare('SELECT group_id,topic_id FROM topic_assignments').all();return json({members:members.results.map(member=>({...member,role:member.role==='user'&&member.is_teacher?'teacher':member.role})),groups:groups.results,assignments:assignments.results,topics:(await dataset(db)).data.topics.map(t=>({id:t.id,title:t.course.title})),ownerEmail:env.OWNER_EMAIL,studentCodes:!!env.STUDENT_CODES})}
  if(url.pathname==='/api/groups'&&request.method==='PUT'){
    requireAdmin();
    const {groupId,name}=await input();
@@ -449,7 +497,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    requireAdmin();
    if(!env.STUDENT_CODES)fail(404,'Der Kurszugang ist nicht eingerichtet.');
    const b=await input();
-   if(!text(b.name)||typeof b.active!=='boolean'||(b.rotate!==undefined&&typeof b.rotate!=='boolean'))fail(400,'Ungültiger Kursbenutzer.');
+   if(!text(b.name)||typeof b.active!=='boolean'||(b.role!==undefined&&!['user','teacher'].includes(b.role))||(b.rotate!==undefined&&typeof b.rotate!=='boolean'))fail(400,'Ungültiger Kursbenutzer.');
    if(!text(b.groupId)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Wähle eine gültige Gruppe.');
    const id=b.id??uuid(), writes=[];
    const recovery = typeof b.recoveryEmail==='string'?b.recoveryEmail.trim().toLowerCase():'';
@@ -457,10 +505,10 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    if(recovery&&await db.prepare('SELECT 1 FROM student_recovery WHERE email=? AND member_id<>?').bind(recovery,id).first()) fail(409,'Die E-Mail-Adresse ist bereits bei einem anderen Kurskonto hinterlegt.');
    if(b.id!==undefined){
      if(!text(id)||!await db.prepare("SELECT 1 FROM members m JOIN student_codes c ON c.member_id=m.id WHERE m.id=? AND m.role='user'").bind(id).first())fail(404,'Kursbenutzer nicht gefunden.');
-     writes.push(db.prepare('UPDATE members SET name=?,group_id=?,active=? WHERE id=?').bind(b.name.trim(),b.groupId,b.active?1:0,id));
+     writes.push(db.prepare('UPDATE members SET name=?,group_id=?,active=?,is_teacher=COALESCE(?,is_teacher) WHERE id=?').bind(b.name.trim(),b.groupId,b.active?1:0,b.role===undefined?null:Number(b.role==='teacher'),id));
    }else{
      const slot=id+'@student.lumio.invalid';
-     writes.push(db.prepare("INSERT INTO members(id,email,user_id,name,role,group_id,active) VALUES (?,?,?,?,'user',?,?)").bind(id,slot,'pi:'+slot,b.name.trim(),b.groupId,b.active?1:0));
+     writes.push(db.prepare("INSERT INTO members(id,email,user_id,name,role,group_id,active,is_teacher) VALUES (?,?,?,?,'user',?,?,?)").bind(id,slot,'pi:'+slot,b.name.trim(),b.groupId,b.active?1:0,Number(b.role==='teacher')));
    }
    let code;
    if(b.id===undefined||b.rotate){
@@ -499,12 +547,12 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    ]);
    return json({ok:true});
  }
- if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail.endsWith('@student.lumio.invalid'))fail(400,'Verwende den Editor für Kursbenutzer.');if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');if(env.STUDENT_CODES){
-   const result=await db.prepare('UPDATE members SET name=?,role=?,group_id=?,active=? WHERE email=?')
-     .bind(b.name.trim(),b.role,b.groupId||null,b.active?1:0,mail).run();
+ if(url.pathname==='/api/members'&&request.method==='PUT'){requireAdmin();const b=await input();if(!emailOK(b.email)||!text(b.name)||!['admin','user','teacher'].includes(b.role)||typeof b.active!=='boolean')fail(400,'Ungültiger Benutzer.');const mail=b.email.trim().toLowerCase();if(mail.endsWith('@student.lumio.invalid'))fail(400,'Verwende den Editor für Kursbenutzer.');if(mail===env.OWNER_EMAIL.toLowerCase()||mail===user.email)fail(400,'Das eigene Konto und das Eigentümerkonto können hier nicht geändert werden.');if(b.role==='teacher'&&!b.groupId)fail(400,'Wähle eine Klasse für den Klassenlehrer.');if(b.groupId&&!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Unbekannte Gruppe.');if(env.STUDENT_CODES){
+   const result=await db.prepare('UPDATE members SET name=?,role=?,group_id=?,active=?,is_teacher=? WHERE email=?')
+     .bind(b.name.trim(),b.role==='admin'?'admin':'user',b.groupId||null,b.active?1:0,Number(b.role==='teacher'),mail).run();
    if(!result.meta.changes)fail(400,'Neue Benutzer werden mit einem Lumio-Code angelegt.');
    return json({ok:true});
- }await db.prepare('INSERT INTO members(id,email,name,role,group_id,active) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active').bind(uuid(),mail,b.name.trim(),b.role,b.groupId||null,b.active?1:0).run();return json({ok:true})}
+ }await db.prepare('INSERT INTO members(id,email,name,role,group_id,active,is_teacher) VALUES(?,?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,group_id=excluded.group_id,active=excluded.active,is_teacher=excluded.is_teacher').bind(uuid(),mail,b.name.trim(),b.role==='admin'?'admin':'user',b.groupId||null,b.active?1:0,Number(b.role==='teacher')).run();return json({ok:true})}
  if(url.pathname==='/api/assignments'&&request.method==='PUT'){requireAdmin();const b=await input();if(!b.groupId||!Array.isArray(b.topicIds)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(b.groupId).first())fail(400,'Ungültige Gruppe.');const {data}=await dataset(db);if(new Set(b.topicIds).size!==b.topicIds.length||b.topicIds.some(id=>!data.topics.some(t=>t.id===id)))fail(400,'Unbekannter Oberbegriff.');await db.batch([db.prepare('DELETE FROM topic_assignments WHERE group_id=?').bind(b.groupId),...b.topicIds.map(id=>db.prepare('INSERT INTO topic_assignments(group_id,topic_id) VALUES(?,?)').bind(b.groupId,id))]);return json({ok:true})}
  if(url.pathname.startsWith('/api/'))return json({error:'Nicht gefunden.'},404);
  if(!['GET','HEAD'].includes(request.method))return json({error:'Methode nicht erlaubt.'},405);

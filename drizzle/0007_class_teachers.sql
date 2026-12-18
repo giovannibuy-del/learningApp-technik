@@ -1,0 +1,1 @@
+ALTER TABLE members ADD COLUMN is_teacher INTEGER NOT NULL DEFAULT 0 CHECK (is_teacher IN (0,1));

@@ -315,7 +315,7 @@ async function refreshDuelInvites() {
   }
 }
 
-if (serverMode) {
+if (serverMode&&sessionUser.role!=='teacher') {
   duelNav = document.createElement('button');
   duelNav.className = 'nav';
   duelNav.type = 'button';

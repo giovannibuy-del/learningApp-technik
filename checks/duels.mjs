@@ -5,11 +5,11 @@ import { cssPractice } from '../pi/css-practice.mjs';
 import { createWorker } from '../worker/index.mjs';
 
 const db = new DatabaseSync(':memory:');
-for (const name of ['0001_access', '0002_duels', '0004_presence', '0005_group_chat']) {
+for (const name of ['0001_access', '0002_duels', '0004_presence', '0005_group_chat', '0007_class_teachers']) {
   db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
 }
 db.exec("INSERT INTO learning_groups VALUES ('class','Klasse'), ('other','Andere')");
-const addMember = db.prepare("INSERT INTO members VALUES (?,?,?,?,'user',?,1)");
+const addMember = db.prepare("INSERT INTO members(id,email,user_id,name,role,group_id,active) VALUES (?,?,?,?,'user',?,1)");
 for (const [id, group] of [['anna','class'],['ben','class'],['cara','class'],['dan','other']]) {
   addMember.run(id, id + '@example.test', id, id, group);
 }
@@ -68,7 +68,7 @@ try {
   configureChat(true);
   const sent=await chat('anna','ben','send','Hallo Ben');
   assert.deepEqual(sent.messages.map(({mine,text})=>({mine,text})),[{mine:true,text:'Hallo Ben'}]);
-  assert.deepEqual((await presence('ben')).incoming,[{id:'anna',name:'anna',unread:1}]);
+  assert.deepEqual((await presence('ben')).incoming,[{id:'anna',name:'anna',is_teacher:0,unread:1}]);
   assert.deepEqual((await chat('ben','anna','read')).messages.map(({mine,text})=>({mine,text})),[{mine:false,text:'Hallo Ben'}]);
   assert.deepEqual((await presence('ben')).incoming,[]);
   await chat('dan','anna','read',undefined,403);

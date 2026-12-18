@@ -104,7 +104,9 @@ let view='home',editorIndex=0;
 function topicSelector(){return `<section class="topic-selector glass"><div><span class="eyebrow">DEINE OBERBEGRIFFE</span><label for="active-topic">Wähle deinen Lernbereich</label></div><select id="active-topic" onchange="switchTopic(Number(this.value))">${state.topics.map((t,i)=>`<option value="${i}" ${state.activeTopic===i?'selected':''}>${esc(t.course.title)} · ${t.course.chapters.length}${t.course.kind==='html-practice'?' Fragen':'/'+chapterLimit(t.course)+' Beiträge'}</option>`).join('')}</select><span class="topic-counter">${state.topics.length} ${state.topics.length===1?'Oberbegriff':'Oberbegriffe'}</span></section>`}
 function switchTopic(index){if(!Number.isInteger(index)||!state.topics[index]||index===state.activeTopic)return;if(typeof learningGames!=='undefined')learningGames.clear();state.activeTopic=index;editorIndex=0;save();render()}
 function newChapter(){return {title:'Neuer Beitrag',subtitle:'Dein nächster Aha-Moment',content:'Hier beginnt dein Lerninhalt.',question:'Was hast du gelernt?',answers:['Antwort A','Antwort B','Antwort C'],correct:0,explanation:'Ergänze hier deine Erklärung.',minutes:5}}
-function addTopic(title){if(serverMode&&sessionUser.role!=='admin')return;title=String(title||'').trim();if(!title||title.length>100)return toast('Bitte einen Oberbegriff mit 1–100 Zeichen eingeben.');state.topics.push({course:{title,chapters:[newChapter()]},done:[],current:0,answers:{}});state.activeTopic=state.topics.length-1;editorIndex=0;save();render();toast('Oberbegriff angelegt. Du kannst bis zu 12 Beiträge erstellen.')}
+const canManageCourses=()=>!serverMode||['admin','teacher'].includes(sessionUser.role);
+const classTeacher=()=>serverMode&&sessionUser.role==='teacher';
+function addTopic(title){if(!canManageCourses())return;title=String(title||'').trim();if(!title||title.length>100)return toast('Bitte einen Oberbegriff mit 1–100 Zeichen eingeben.');state.topics.push({course:{title,chapters:[newChapter()]},done:[],current:0,answers:{}});state.activeTopic=state.topics.length-1;editorIndex=0;save();render();toast('Oberbegriff angelegt. Du kannst bis zu 12 Beiträge erstellen.')}
 function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function save(){if(serverMode&&typeof scheduleServerSave==='function'){storageOK=false;return scheduleServerSave()}try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true}catch(e){storageOK=false;toast('Speichern nicht möglich. Bitte Daten exportieren.')}document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert')}
 function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}const percent=()=>Math.round(state.done.length/state.course.chapters.length*100);const resume=(topic=state.topics[state.activeTopic])=>{
  const fresh=topic.course.chapters.findIndex((_,index)=>!topic.done.includes(index)&&!needsPractice(topic.practice?.[index]));
@@ -112,7 +114,7 @@ function toast(t){const el=document.querySelector('#toast');el.textContent=t;el.
  const unfinished=topic.course.chapters.findIndex((_,index)=>!topic.done.includes(index));
  return unfinished<0?0:unfinished;
 };
-function navigate(v){if(serverMode&&['admin','access','dashboard','settings','overview-editor'].includes(v)&&sessionUser.role!=='admin')return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
+function navigate(v){if((v==='admin'&&!canManageCourses())||(serverMode&&['access','dashboard','settings','overview-editor'].includes(v)&&sessionUser.role!=='admin'))return toast('Dieser Bereich ist nur für Admins verfügbar.');view=v;if(v==='course'&&state.topics.length&&state.current===undefined)state.current=resume();render();window.scrollTo({top:0,behavior:'smooth'})}function openChapter(i){if(typeof learningGames!=='undefined')learningGames.clear();state.current=i;save();navigate('course')}
 function path(){return `<div class="path glass" style="--steps:${state.course.chapters.length}">${state.course.chapters.map((c,i)=>`<button class="step ${state.done.includes(i)?'done':''} ${i===state.current?'current':''}" onclick="openChapter(${i})" ${i===state.current?'aria-current="step"':''}><span class="number">${state.done.includes(i)?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(c.title)}</b><small>${state.done.includes(i)?'Abgeschlossen':i===state.current?'Du bist hier':`${c.minutes||5} Min.`}</small></button>`).join('')}</div>`}
 function heading(k,title,text,focusId){
  return `<div class="intro"><span class="eyebrow">${k}</span><h1${focusId?` id="${esc(focusId)}" tabindex="-1"`:''}>${title}</h1><p>${text}</p></div>`;
@@ -687,7 +689,7 @@ async function deleteActiveTopic(){
 const editorTabs = [
  ['path', 'Lernpfad'], ['lesson', 'Lerninhalt'], ['quiz', 'Wissenscheck'],
  ...(typeof learningGames === 'undefined' ? [] : [['game', 'Bonusspiel']]),
- ...(technicalEdition ? [['milo', 'Milo']] : [])
+ ...(technicalEdition&&!classTeacher() ? [['milo', 'Milo']] : [])
 ];
 let editorTab = 'lesson';
 
@@ -838,6 +840,10 @@ function richTextField(chapter,key,id,label,limit){
 }
 
 function admin() {
+ if(classTeacher()&&state.topics[state.activeTopic]?.editable===false){
+   return heading('KLASSENLEHRER','Inhalte verwalten','Dieser Lernpfad wird in mehreren Klassen verwendet.')+
+     topicSelector()+`<section class="admin-card glass">${newTopicForm()}</section>`;
+ }
  const chapter=state.course.chapters[editorIndex];
  const tabs = editorTabs.map(([id,label]) => `<button id="editor-tab-${id}" type="button" role="tab"
    data-editor-tab="${id}" aria-controls="editor-panel-${id}" aria-selected="${editorTab===id}"
@@ -855,7 +861,7 @@ function admin() {
      <div class="editor-tabs" role="tablist" aria-label="Bearbeitung">${tabs}</div>
      <form id="editor" ${['path','lesson','quiz'].includes(editorTab)?'':'hidden'}>
        ${adminPanel('path', `
-         <p>Benenne den Lernpfad. Unter «Lernpfade und Datensicherung» kannst du Lernpfade anlegen, löschen oder exportieren.</p>
+         <p>Benenne den Lernpfad. ${classTeacher()?'Neue Lernpfade werden deiner Klasse zugewiesen.':'Unter «Lernpfade und Datensicherung» kannst du Lernpfade anlegen, löschen oder exportieren.'}</p>
          <label for="course-title">Name des Lernpfads</label>
          <input id="course-title" name="courseTitle" value="${esc(state.course.title)}" required maxlength="100">
        `)}
@@ -887,7 +893,7 @@ function admin() {
          <button class="secondary" type="button" onclick="openChapter(${editorIndex})">Aufgabe ansehen ↗</button>
        </div>
      </form>
-     <details id="editor-path-tools" ${editorTab==='path'?'':'hidden'}>
+     ${classTeacher()?newTopicForm():`<details id="editor-path-tools"  ${editorTab==='path'?'':'hidden'}>
        <summary>Lernpfade und Datensicherung</summary>
        ${newTopicForm()}
        <div class="editor-data-actions">
@@ -896,9 +902,9 @@ function admin() {
          <label class="file-label">Daten importieren <input id="import" type="file" accept="application/json"></label>
        </div>
        <p>Der Export enthält die Lerninhalte und Videoreferenzen. Hochgeladene Videodateien liegen separat auf dem Raspberry Pi.</p>
-     </details>
+     </details>`}
      ${typeof learningGames!=='undefined'?adminPanel('game','<p>Wähle ein Spiel für den Abschluss dieses Lernpfads und prüfe es mit dem Teststart.</p>'+learningGames.editor(state.course)):''}
-     ${technicalEdition?adminPanel('milo','<p>Bearbeite Milos Sprüche für richtige und falsche Antworten sowie seine neutralen Hinweise.</p><div id="admin-milo"></div>'):''}
+     ${technicalEdition&&!classTeacher()?adminPanel('milo','<p>Bearbeite Milos Sprüche für richtige und falsche Antworten sowie seine neutralen Hinweise.</p><div id="admin-milo"></div>'):''}
    </section>
  </div>`;
 }
@@ -913,7 +919,8 @@ function selectEditorTab(id, focus=false) {
  });
  document.querySelectorAll('[data-editor-panel]').forEach(panel=>{panel.hidden=panel.dataset.editorPanel!==id});
  document.querySelector('#editor').hidden=!['path','lesson','quiz'].includes(id);
- document.querySelector('#editor-path-tools').hidden=id!=='path';
+ const tools=document.querySelector('#editor-path-tools');
+ if(tools)tools.hidden=id!=='path';
 }
 
 async function readEditorVideo(form, old) {
@@ -1161,7 +1168,7 @@ function mountEditorForm(form) {
    } finally {button.disabled=false;}
  };
 }
-function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(serverMode&&sessionUser.role!=='admin')return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
+function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(!canManageCourses()||state.topics[state.activeTopic]?.editable===false)return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
 if(widgetTicker!==undefined){clearInterval(widgetTicker);widgetTicker=undefined;}
@@ -1179,7 +1186,7 @@ if(view==='duels'&&serverMode&&typeof renderDuels==='function'){renderDuels();if
 if(view==='dashboard'&&typeof renderLearningDashboard==='function'){renderLearningDashboard();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='access'&&typeof renderAccess==='function'){renderAccess();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(!state.topics.length){
- const canEdit=!serverMode||sessionUser.role==='admin';
+ const canEdit=canManageCourses();
  const create=view==='admin'&&canEdit;
  document.querySelector('#content').innerHTML=create
    ? heading('INHALTE VERWALTEN','Keine Oberbegriffe vorhanden.','Lege einen Oberbegriff an, um wieder Beiträge zu erstellen.')

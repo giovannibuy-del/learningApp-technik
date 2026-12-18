@@ -18,6 +18,7 @@ const oldTopic = { id: 'old', course: { title: 'Bestehender Kurs', chapters: [qu
 const seed = { topics: [...htmlPractice, oldTopic], companion };
 const sqlite = new DatabaseSync(':memory:');
 sqlite.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
+sqlite.exec(readFileSync(new URL('../migrations/0007_class_teachers.sql', import.meta.url), 'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0003_solution_views.sql', import.meta.url), 'utf8'));
 sqlite.exec(readFileSync(new URL('../migrations/0006_solution_view_sources.sql', import.meta.url), 'utf8'));
 sqlite.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
@@ -125,10 +126,10 @@ await quiz(0,3);
 let dashboard=await json('/api/learning-dashboard');
 const report=dashboard.students.find(student=>student.name==='Test').topics[0];
 assert.equal(report.solved,2);
-assert.equal(report.difficulties.filter(item=>item.pending).length,2);
+assert.equal(report.difficulties.filter(item=>item.pending).length,3);
 assert.equal(report.difficulties.find(item=>item.title===target[0].title).wrong,2);
 assert(!JSON.stringify(report).includes('utf-8'));
-await quiz(0,1);
+await json('/api/quiz','learner','POST',{topicId:first,chapter:0,answer:1,restart:true});
 dashboard=await json('/api/learning-dashboard');
 assert.equal(dashboard.students.find(student=>student.name==='Test').topics[0].difficulties.find(item=>item.title===target[0].title).pending,false);
 ui.retryState=await json('/api/state','learner');
@@ -245,6 +246,7 @@ assert.equal(cssQuestions.filter(item => item.format === 'fill').length, 9);
 
 const cssDb = new DatabaseSync(':memory:');
 cssDb.exec(readFileSync(new URL('../migrations/0001_access.sql', import.meta.url), 'utf8'));
+cssDb.exec(readFileSync(new URL('../migrations/0007_class_teachers.sql', import.meta.url), 'utf8'));
 cssDb.exec('CREATE TABLE pi_migrations (name TEXT PRIMARY KEY)');
 cssDb.prepare('INSERT INTO app_state VALUES (1, ?, 1)').run(JSON.stringify(seed));
 cssDb.exec("INSERT INTO learning_groups VALUES ('class', 'HTML-Kurs'), ('other', 'Andere Gruppe')");

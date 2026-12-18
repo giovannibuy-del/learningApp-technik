@@ -19,7 +19,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
   async function eligible(db, row) {
     const result = await db.prepare(`
       SELECT COUNT(*) AS count FROM members m
-      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND m.group_id=?
+      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND m.is_teacher=0 AND m.group_id=?
       AND NOT ${missingAssignments('m.group_id','?')}
     `).bind(...ids(row), row.group_id, JSON.stringify(topicIds(row))).first();
     return result.count === 2;
@@ -123,7 +123,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     }
     const participants = await db.prepare(`
       SELECT m.id,m.name,g.name AS group_name FROM members m JOIN learning_groups g ON g.id=m.group_id
-      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND g.id=?
+      WHERE m.id IN (?,?) AND m.active=1 AND m.role='user' AND m.is_teacher=0 AND g.id=?
       AND NOT ${missingAssignments('g.id','?')}
     `).bind(user.id, body.opponentId, user.group_id, JSON.stringify(selected)).all();
     if (participants.results.length !== 2) fail(403, 'Person oder Lernpfad ist für dieses Duell nicht freigegeben.');
@@ -187,12 +187,13 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
       if (user.role !== 'user' || !user.group_id) return json({ count: 0 });
       const { count } = await db.prepare(`
         SELECT COUNT(*) AS count FROM duels d
-        JOIN members m ON m.id=d.challenger_id AND m.group_id=d.group_id AND m.active=1 AND m.role='user'
+        JOIN members m ON m.id=d.challenger_id AND m.group_id=d.group_id AND m.active=1 AND m.role='user' AND m.is_teacher=0
         WHERE d.opponent_id=? AND d.group_id=? AND d.status='pending' AND d.created_at>?
         AND NOT ${missingAssignments('d.group_id',storedTopics)}
       `).bind(user.id, user.group_id, clock() - lifetime).first();
       return json({ count });
     }
+    if(user.role==='teacher')fail(403,'Duelle sind für Studierende verfügbar.');
     if (path === '/api/duels' && method === 'POST') return create(db, user, await input());
     if (path === '/api/duels' && method === 'GET') {
       const admin = user.role === 'admin';
@@ -202,7 +203,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
           SELECT d.* FROM duels d WHERE d.status IN ('pending','countdown','playing','feedback') AND (
             json_extract(d.data,'$.deadline')<=? OR ${missingAssignments('d.group_id',storedTopics)} OR (
               SELECT COUNT(*) FROM members m
-              WHERE m.id IN (d.challenger_id,d.opponent_id) AND m.active=1 AND m.role='user'
+              WHERE m.id IN (d.challenger_id,d.opponent_id) AND m.active=1 AND m.role='user' AND m.is_teacher=0
                 AND m.group_id=d.group_id
             )<>2
           )
@@ -224,7 +225,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
       }
       if (!user.group_id) return json({ duels, more });
       const members = await db.prepare(`
-        SELECT id,name FROM members WHERE group_id=? AND id<>? AND active=1 AND role='user' ORDER BY name
+        SELECT id,name FROM members WHERE group_id=? AND id<>? AND active=1 AND role='user' AND is_teacher=0 ORDER BY name
       `).bind(user.group_id, user.id).all();
       const assigned = await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id).all();
       const allowed = new Set(assigned.results.map(row => row.topic_id));

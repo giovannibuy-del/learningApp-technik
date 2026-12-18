@@ -3,9 +3,9 @@ if(serverMode){
 const role=sessionUser.role;
 document.querySelector('.save-status').innerHTML='<i></i> Mit Server verbunden';
 document.querySelector('.profile strong').textContent=sessionUser.name;
-document.querySelector('.profile small').textContent=role==='admin'?'Administrator':'Benutzer';
+document.querySelector('.profile small').textContent=role==='admin'?'Administrator':role==='teacher'?'Klassenlehrer':'Benutzer';
 const adminNav=document.querySelector('[data-view="admin"]');
-if(role!=='admin')adminNav.hidden=true;
+if(role!=='admin'&&role!=='teacher')adminNav.hidden=true;
 if(role==='admin'){const btn=document.createElement('button');btn.className='nav';btn.dataset.view='access';btn.innerHTML='<span>♙</span> Benutzer & Gruppen';btn.onclick=()=>navigate('access');adminNav.before(btn);
  const dashboard=document.createElement('button');
  dashboard.className='nav';dashboard.dataset.view='dashboard';dashboard.type='button';
@@ -43,11 +43,15 @@ document.querySelector('#info p:last-of-type').textContent=(loginMode==='student
   +' Benutzer sehen nur Lernbereiche, die ihrer Gruppe zugeordnet sind. Lernfortschritt und Inhalte werden auf dem Server gespeichert. Admins verwalten Inhalte, Benutzer und Freigaben.';
 }
 let serverVersion=window.__LUMIO_SERVER__?.version,saveQueue=Promise.resolve();
-const coursePayload=()=>({topics:state.topics.map(t=>({id:t.id,course:t.course})),companion:state.companion,settings:state.settings});
+const coursePayload=()=>({topics:state.topics.filter(t=>role!=='teacher'||t.editable||!t.id).map(t=>({id:t.id,course:t.course})),companion:state.companion,settings:state.settings});
 let lastServerContent=serverMode?JSON.stringify(coursePayload()):'';
+function changedClassCourses(snapshot){
+ const previous=new Map(JSON.parse(lastServerContent).topics.map(topic=>[topic.id,JSON.stringify(topic.course)]));
+ return snapshot.topics.filter(topic=>!topic.id||previous.get(topic.id)!==JSON.stringify(topic.course));
+}
 async function api(path,method='GET',data,reloadOnForbidden=true){const response=await fetch(path,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,cache:'no-store'});const result=await response.json();if(!response.ok){if(response.status===401||(reloadOnForbidden&&response.status===403)){document.body.innerHTML='';location.reload()}throw Error(result.error||'Die Anfrage ist fehlgeschlagen.')}return result}
 function applyServerData(data){const selectedId=state.topics[state.activeTopic]?.id,selectedIndex=state.activeTopic;state=normalizeState(data);const next=state.topics.findIndex(t=>t.id===selectedId);state.activeTopic=next>=0?next:Math.min(selectedIndex,Math.max(0,state.topics.length-1));serverVersion=data.version;lastServerContent=JSON.stringify(coursePayload());storageOK=true}
-function scheduleServerSave(){const snapshot=coursePayload(),content=JSON.stringify(snapshot),topic=state.topics[state.activeTopic],current=topic?.current;document.body.dataset.saving='true';const operation=saveQueue.then(async()=>{try{if(sessionUser.role==='admin'&&content!==lastServerContent){const data=await api('/api/state','PUT',{...snapshot,version:serverVersion});applyServerData(data);if(view!=='access')render();toast('Änderungen auf dem Server gespeichert.')}else if(topic?.id){await api('/api/progress','PUT',{topicId:topic.id,current});storageOK=true}document.querySelector('.save-status').innerHTML='<i></i> Auf Server gespeichert'}catch(error){storageOK=false;document.querySelector('.save-status').textContent='Nicht gespeichert';toast(error.message)}finally{document.body.dataset.saving='false'}});saveQueue=operation;return operation}
+function scheduleServerSave(){const snapshot=coursePayload(),content=JSON.stringify(snapshot),topic=state.topics[state.activeTopic],current=topic?.current;document.body.dataset.saving='true';const operation=saveQueue.then(async()=>{try{if((role==='admin'||role==='teacher')&&content!==lastServerContent){const data=await api('/api/state','PUT',role==='teacher'?{topics:changedClassCourses(snapshot),version:serverVersion}:{...snapshot,version:serverVersion});applyServerData(data);if(view!=='access')render();toast('Änderungen auf dem Server gespeichert.')}else if(topic?.id){await api('/api/progress','PUT',{topicId:topic.id,current});storageOK=true}document.querySelector('.save-status').innerHTML='<i></i> Auf Server gespeichert'}catch(error){storageOK=false;document.querySelector('.save-status').textContent='Nicht gespeichert';toast(error.message)}finally{document.body.dataset.saving='false'}});saveQueue=operation;return operation}
 async function deleteServerTopic(id){
  if(document.body.dataset.saving==='true')return;
  document.body.dataset.saving='true';
@@ -344,7 +348,7 @@ async function renderLearningDashboard(){
 function memberEditor(groups,studentCodes){
  return `<section class="admin-card glass">
    <h3>Benutzer anlegen oder bearbeiten</h3>
-   <p>${studentCodes?'Trage den Namen ein und wähle eine Gruppe. Beim Speichern eines neuen Kurskontos erscheint der persönliche Lumio-Code.':'Trage die E-Mail-Adresse für die Anmeldung ein. Über die Gruppe legst du fest, welche freigegebenen Lernpfade das Konto sieht.'}</p>
+   <p>${studentCodes?'Trage den Namen ein und wähle eine Gruppe. Wähle als Rolle «Student» oder «Klassenlehrer». Beim Speichern eines neuen Kurskontos erscheint der persönliche Lumio-Code.':'Trage die E-Mail-Adresse für die Anmeldung ein. Über die Gruppe legst du fest, welche freigegebenen Lernpfade das Konto sieht.'}</p>
    <form id="member-form">
      <input type="hidden" name="id">
      ${studentCodes?'<p id="member-login-label">Anmeldung mit Lumio-Code</p>':''}
@@ -353,7 +357,7 @@ function memberEditor(groups,studentCodes){
      <label for="member-email" id="member-email-label">E-Mail</label>
      <input id="member-email" name="email" type="email" maxlength="254" required>
      <div id="member-role-field"><label for="member-role">Rolle</label>
-       <select id="member-role" name="role"><option value="user">Benutzer</option><option value="admin">Admin · vollständiger Zugriff</option></select>
+       <select id="member-role" name="role"><option value="user">Student</option><option value="teacher">Klassenlehrer</option><option value="admin">Admin · vollständiger Zugriff</option></select>
      </div>
      <label for="member-group">Gruppe</label>
      <select id="member-group" name="groupId"><option value="">Keine Gruppe</option>
@@ -377,12 +381,13 @@ function mountMemberEditor(access){
    if(loginLabel)loginLabel.textContent=code?'Anmeldung mit Lumio-Code':'Bestehender Zugang per E-Mail';
    fields.email.required=!code;
    fields.groupId.required=code;
-   fields.role.disabled=code;
-   document.querySelector('#member-role-field').hidden=code;
+   fields.role.querySelector('[value=admin]').disabled=code;
+   fields.groupId.required=code||fields.role.value==='teacher';
    document.querySelector('#course-rotate').hidden=!code||!fields.id.value;
    document.querySelector('#member-code-help').hidden=!code;
    document.querySelector('#member-email-label').textContent=code?'E-Mail für Einmalcodes (optional)':'E-Mail für die Anmeldung';
  };
+ fields.role.onchange=update;
  form.onreset=()=>{
    code=access.studentCodes;
    fields.email.readOnly=false;
@@ -399,7 +404,7 @@ function mountMemberEditor(access){
    button.disabled=true;
    try{
      const result=await api(code?'/api/course-members':'/api/members','PUT',code
-       ? {...(id?{id}:{}),name,groupId,active,rotate,recoveryEmail:email}
+       ? {...(id?{id}:{}),name,groupId,active,rotate,role:data.get('role'),recoveryEmail:email}
        : {name,email,role:data.get('role'),groupId,active});
      if(result.code)showCourseCode(name,result.code);
      else toast('Benutzer gespeichert.');
@@ -658,7 +663,7 @@ ${accessPanel('assignments', `<section class="admin-card glass"><h3>Lernbereiche
 <p>Wähle eine Gruppe und markiere die Lernpfade, die ihre Mitglieder sehen dürfen. Speichere danach die Freigaben.</p><form id="assign-form"><label for="access-group">Gruppe</label><select id="access-group" name="groupId" required><option value="">Gruppe wählen</option>${access.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select><div id="assignment-topics"><p>Wähle eine Gruppe.</p></div><button class="primary" ${access.groups.length?'':'disabled'}>Freigaben speichern</button></form></section>`)}
 ${accessPanel('account',memberEditor(access.groups,access.studentCodes))}
 ${technicalEdition?accessPanel('appearance',groupAppearanceEditor(access.groups)||'<p>Lege zuerst im Reiter «Gruppen» eine Gruppe an.</p>'):''}
-${accessPanel('users', `<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><p>Hier siehst du Rollen, Gruppen und den Zugangsstatus. «Bearbeiten» öffnet das gewählte Konto. Neue Konten erstellst du im Reiter «Benutzerkonto».</p><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':'Benutzer'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button> <button class="secondary danger-button" type="button" data-delete-member="${i}">Löschen</button>`}</td></tr>`).join('')}</tbody></table></div></section>`)}</div>`;
+${accessPanel('users', `<section class="admin-card glass access-members"><h3>Benutzerübersicht</h3><p>Hier siehst du Rollen, Gruppen und den Zugangsstatus. «Bearbeiten» öffnet das gewählte Konto. Neue Konten erstellst du im Reiter «Benutzerkonto».</p><div class="table-wrap"><table><thead><tr><th>Name / E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th></th></tr></thead><tbody>${access.members.map((m,i)=>`<tr><td><strong>${esc(m.name)}</strong><br><small>${m.course_code?(m.recovery_email?esc(m.recovery_email)+' · Lumio-Code':'Lumio-Code'):esc(m.email)}</small></td><td>${m.role==='admin'?'Admin':m.role==='teacher'?'Klassenlehrer':'Student'}</td><td>${esc(access.groups.find(g=>g.id===m.group_id)?.name||'–')}</td><td>${m.active?(m.user_id?'Aktiv':'Wartet auf ersten Login'):'Deaktiviert'}</td><td>${m.email.toLowerCase()===access.ownerEmail.toLowerCase()||m.id===sessionUser.id?'Geschützt':`<button class="secondary" type="button" data-member="${i}">Bearbeiten</button> <button class="secondary danger-button" type="button" data-delete-member="${i}">Löschen</button>`}</td></tr>`).join('')}</tbody></table></div></section>`)}</div>`;
 const tabButtons=[...root.querySelectorAll('[data-access-tab]')];
 tabButtons.forEach((button,index)=>{
  button.onclick=()=>selectAccessTab(button.dataset.accessTab);
