@@ -17,4 +17,5 @@ assert(run("duelFinale(testDuel,testDuel.players[1])").includes('Ada gewinnt!'))
 assert(run("duelFinale(testDuel,testDuel.players[1])").includes('schnellere Antwortzeit'));
 assert(run("duelFinale({...testDuel,winner:null},testDuel.players[1])").includes('Unentschieden'));
 assert(run('duelRoundFeedback(testDuel)').includes('Richtig! +1 Punkt'));
-assert(!run('duelRoundFeedback({...testDuel,solution:{results:[false,true]}})').includes('duel-milo'));
+assert(run('duelRoundFeedback({...testDuel,solution:{results:[false,true]}})').includes('Daneben. Schau dir die Lösung an!'));
+assert(!run('duelRoundFeedback({...testDuel,solution:{results:[null,true]}})').includes('duel-milo'));

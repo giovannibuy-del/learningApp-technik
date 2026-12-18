@@ -97,17 +97,20 @@ function duelScoreboard(game, final=false) {
 
 function duelRoundFeedback(game) {
   const results=game.solution.results;
-  const right=results[game.players.findIndex(player=>player.id===sessionUser.id)]===true;
+  const personalResult=results[game.players.findIndex(player=>player.id===sessionUser.id)];
+  const right=personalResult===true;
   const motion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const settings=state.settings;
   const cat=settings?.milo==='cat'||typeof resistorMilo==='undefined';
   const still=motion||settings?.milo==='neutral';
-  const fallback=cat?'/assets/milo/gluecklich-huepfen.png':'/assets/milo-quiz/neutral-02-augenbrauen.png';
-  const custom=settings?.milo==='custom'&&settings.images?.happy;
+  const catPose=right?'gluecklich-huepfen':'sarkastisch';
+  const resistorPose=right?'happy-milo-arcade':'bad-08-streifen-verlieren';
+  const fallback=cat?`/assets/milo/${catPose}.png`:'/assets/milo-quiz/neutral-02-augenbrauen.png';
+  const custom=settings?.milo==='custom'&&settings.images?.[right?'happy':'bad'];
   const source=custom&&(!still||custom.endsWith('.png'))?'/api/media/'+custom:still?fallback:
-    cat?'/assets/milo/gluecklich-huepfen.gif':'/assets/milo-quiz/happy-milo-arcade.gif';
+    cat?`/assets/milo/${catPose}.gif`:`/assets/milo-quiz/${resistorPose}.gif`;
   return `<section class="duel-round-feedback ${right?'duel-round-right':''}" aria-label="Rundenergebnis">
-    ${right?`<div class="duel-milo"><img src="${esc(source)}" onerror="this.onerror=null;this.src='${fallback}'" alt="" width="72" height="72"><strong>Richtig! +1 Punkt</strong></div>`:''}
+    ${typeof personalResult==='boolean'?`<div class="duel-milo"><img src="${esc(source)}" onerror="this.onerror=null;this.src='${fallback}'" alt="" width="72" height="72"><strong>${right?'Richtig! +1 Punkt':'Daneben. Schau dir die Lösung an!'}</strong></div>`:''}
     <ul class="duel-round-results">${game.players.map((player,index)=>{
       const result=results[index];
       return `<li><strong>${esc(player.name)}</strong><span class="${result===true?'duel-result-correct':''}">${result===null?'Zeit abgelaufen':result?'✓ Richtig · +1':'Falsch'}</span></li>`;
