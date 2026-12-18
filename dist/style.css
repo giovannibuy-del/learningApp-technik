@@ -255,3 +255,6 @@ button.danger-button:hover { background: #fff0f0; }
 .sidebar [data-open-feedback-inbox] [data-inbox-count]:not([hidden]) {
   color:var(--navy,#17152a);background:var(--accent,var(--purple));border-radius:12px;padding:2px 6px;
 }
+
+.feedback-message [data-feedback-delete]:not([hidden]) {margin-top:10px}
+.feedback-message [data-feedback-delete][hidden] {display:none}

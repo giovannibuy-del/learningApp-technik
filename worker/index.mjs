@@ -285,6 +285,16 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      `).bind(user.id,id,...scopeParams).run();
      return json({unread:await unread()});
    }
+   if(url.pathname==='/api/feedback/inbox'&&request.method==='DELETE'){
+     const {id}=await input();
+     if(!text(id))fail(400,'Wähle eine Meldung.');
+     const result=await db.prepare(`
+       UPDATE feedback_reads SET deleted=1 WHERE member_id=? AND feedback_id=?
+       AND EXISTS (SELECT 1 FROM feedback_messages f WHERE f.id=? AND ${scope})
+     `).bind(user.id,id,id,...scopeParams).run();
+     if(!result.meta.changes)fail(404,'Gelesene Meldung nicht gefunden.');
+     return json({ok:true});
+   }
    if(url.pathname==='/api/feedback/inbox'&&request.method==='GET'){
      const page=Math.max(0,Math.min(100000,Number.parseInt(url.searchParams.get('page'),10)||0));
      const rows=await db.prepare(`
@@ -294,7 +304,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        LEFT JOIN members m ON m.id=f.sender_id
        LEFT JOIN learning_groups g ON g.id=f.group_id
        LEFT JOIN feedback_reads r ON r.feedback_id=f.id AND r.member_id=?
-       WHERE ${scope}
+       WHERE ${scope} AND COALESCE(r.deleted,0)=0
        ORDER BY f.sent_at DESC,f.id DESC LIMIT 26 OFFSET ?
      `).bind(user.id,...scopeParams,page*25).all();
      return json({messages:rows.results.slice(0,25),more:rows.results.length>25});

@@ -228,6 +228,7 @@ let updateFeedbackInboxLinks;
     try {
       const data = await api('/api/feedback/inbox?page='+page,'GET',undefined,false);
       if (request !== inboxRequest || !dialog.open) return;
+      if(page>0&&!data.messages.length)return openInbox(page-1);
       inbox.innerHTML = `
         ${data.messages.length ? data.messages.map(message => `
           <details class="glass feedback-message" data-feedback-id="${esc(message.id)}">
@@ -237,6 +238,7 @@ let updateFeedbackInboxLinks;
             ${message.topicTitle ? `<p><strong>${esc(message.topicTitle)}${message.chapterTitle ? ' · '+esc(message.chapterTitle) : ''}</strong></p>` : ''}
             ${message.className?`<p class="feedback-message-meta">${esc(message.className)}</p>`:''}
             <p class="feedback-message-comment">${esc(message.comment)}</p>
+            <button type="button" class="secondary danger-button" data-feedback-delete ${message.read?'':'hidden'}>Meldung löschen</button>
             <p role="status" data-feedback-read-status></p>
           </details>`).join('') : '<p class="feedback-empty">Keine Meldungen vorhanden.</p>'}
         <div class="lesson-actions">
@@ -245,15 +247,29 @@ let updateFeedbackInboxLinks;
         </div>`;
       inbox.querySelectorAll('[data-feedback-id]').forEach(message=>{
         let marking=false;
+        const remove=message.querySelector('[data-feedback-delete]');
+        const status=message.querySelector('[data-feedback-read-status]');
+        remove.onclick=async()=>{
+          if(!confirm('Gelesene Meldung aus deinem Postfach löschen?'))return;
+          remove.disabled=true;
+          try{
+            await api('/api/feedback/inbox','DELETE',{id:message.dataset.feedbackId},false);
+            if(dialog.open&&request===inboxRequest)await openInbox(page);
+          }catch(error){
+            status.textContent=error.message;
+          }finally{
+            remove.disabled=false;
+          }
+        };
         message.addEventListener('toggle',async()=>{
           const marker=message.querySelector('.feedback-new');
           if(!message.open||!marker||marking)return;
           marking=true;
-          const status=message.querySelector('[data-feedback-read-status]');
           status.textContent='';
           try {
             await api('/api/feedback/inbox/read','POST',{id:message.dataset.feedbackId},false);
             marker.remove();
+            remove.hidden=false;
             refreshUnread();
           } catch (error) {
             status.textContent='Lesestatus konnte nicht gespeichert werden. '+error.message;

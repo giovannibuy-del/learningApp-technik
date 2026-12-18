@@ -1,5 +1,5 @@
 import {createWorker} from '../worker/index.mjs';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import os from 'node:os';import path from 'node:path';
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0002_duels','0003_solution_views','0004_presence','0005_group_chat','0006_solution_view_sources','0007_class_teachers','0008_feedback','0009_feedback_reads'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0002_duels','0003_solution_views','0004_presence','0005_group_chat','0006_solution_view_sources','0007_class_teachers','0008_feedback','0009_feedback_reads','0010_feedback_deleted'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
 const python=`import sqlite3,json,sys\np=json.load(sys.stdin)\nc=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row\nif 'schema' in p:c.executescript(p['schema']);c.commit();print('{}');sys.exit()\nr=[]\ntry:\n for q in p['queries']:\n  cur=c.execute(q['sql'],q['args']);rows=[dict(x) for x in cur.fetchall()];r.append({'results':rows,'meta':{'changes':max(0,cur.rowcount)}})\n c.commit();print(json.dumps(r))\nexcept Exception:\n c.rollback();raise\n`;
 function sql(queries){const r=spawnSync('python',['-c',python],{input:JSON.stringify({file,queries}),encoding:'utf8'});if(r.status)throw Error(r.stderr);return JSON.parse(r.stdout)}
 spawnSync('python',['-c',python],{input:JSON.stringify({file,schema})});
@@ -141,6 +141,13 @@ assert.equal((await req('/api/members','owner','PUT',{email:users.teacher2[1],na
 assert.equal(await getUnread('teacher2'),1);
 
 assert.equal(await getUnread('owner'),2);
+const deleteFeedback=(who,id)=>req('/api/feedback/inbox',who,'DELETE',{id});
+assert.equal((await deleteFeedback('teacher2',teacherInbox[0].id)).status,404);
+assert.equal((await deleteFeedback('owner',teacherInbox[0].id)).status,404);
+assert.equal((await deleteFeedback('teacher',teacherInbox[0].id)).status,200);
+assert.deepEqual((await inboxFor('teacher')).messages,[]);
+assert.equal((await inboxFor('teacher2')).messages[0].id,teacherInbox[0].id);
+assert.equal(await getUnread('teacher'),0);
 const assetId='91b95e69-822a-43ac-a126-5e4cbce70d19.jpg';
 env.mediaExists=id=>id===assetId;
 const backgroundPath='/api/settings/theme-background';
