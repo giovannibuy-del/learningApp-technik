@@ -252,19 +252,43 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    `).bind(uuid(),user.id,groupId,b.category,topicTitle,chapterTitle,b.comment.trim(),Date.now()).run();
    return json({ok:true},201);
  }
- if(url.pathname==='/api/feedback/inbox'&&request.method==='GET'){
+ if(url.pathname.startsWith('/api/feedback/inbox')){
    if(!isAdmin&&!isTeacher)fail(403,'Das Postfach ist für Lehrpersonen und Admins verfügbar.');
-   const page=Math.max(0,Math.min(100000,Number.parseInt(url.searchParams.get('page'),10)||0));
-   const rows=await db.prepare(`
-     SELECT f.id,f.category,f.topic_title AS topicTitle,f.chapter_title AS chapterTitle,
-       f.comment,f.sent_at AS sentAt,m.name AS sender,g.name AS className
-     FROM feedback_messages f
-     LEFT JOIN members m ON m.id=f.sender_id
-     LEFT JOIN learning_groups g ON g.id=f.group_id
-     WHERE (f.category<>'content' AND ?=1) OR (f.category='content' AND f.group_id=? AND ?=1)
-     ORDER BY f.sent_at DESC,f.id DESC LIMIT 26 OFFSET ?
-   `).bind(Number(isAdmin),user.group_id||'',Number(isTeacher),page*25).all();
-   return json({messages:rows.results.slice(0,25),more:rows.results.length>25});
+   const scope=`((f.category<>'content' AND ?=1) OR (f.category='content' AND f.group_id=? AND ?=1))`;
+   const scopeParams=[Number(isAdmin),user.group_id||'',Number(isTeacher)];
+   const unread=async()=> (await db.prepare(`
+     SELECT COUNT(*) AS count FROM feedback_messages f
+     WHERE ${scope} AND NOT EXISTS (
+       SELECT 1 FROM feedback_reads r WHERE r.feedback_id=f.id AND r.member_id=?
+     )`).bind(...scopeParams,user.id).first()).count;
+   if(url.pathname==='/api/feedback/inbox/unread'&&request.method==='GET'){
+     return json({unread:await unread()});
+   }
+   if(url.pathname==='/api/feedback/inbox/read'&&request.method==='POST'){
+     const {id}=await input();
+     if(!text(id)||!await db.prepare(`SELECT 1 FROM feedback_messages f WHERE f.id=? AND ${scope}`).bind(id,...scopeParams).first()){
+       fail(404,'Meldung nicht gefunden.');
+     }
+     await db.prepare(`
+       INSERT OR IGNORE INTO feedback_reads(member_id,feedback_id)
+       SELECT ?,f.id FROM feedback_messages f WHERE f.id=? AND ${scope}
+     `).bind(user.id,id,...scopeParams).run();
+     return json({unread:await unread()});
+   }
+   if(url.pathname==='/api/feedback/inbox'&&request.method==='GET'){
+     const page=Math.max(0,Math.min(100000,Number.parseInt(url.searchParams.get('page'),10)||0));
+     const rows=await db.prepare(`
+       SELECT f.id,f.category,f.topic_title AS topicTitle,f.chapter_title AS chapterTitle,
+         f.comment,f.sent_at AS sentAt,m.name AS sender,g.name AS className,r.member_id IS NOT NULL AS read
+       FROM feedback_messages f
+       LEFT JOIN members m ON m.id=f.sender_id
+       LEFT JOIN learning_groups g ON g.id=f.group_id
+       LEFT JOIN feedback_reads r ON r.feedback_id=f.id AND r.member_id=?
+       WHERE ${scope}
+       ORDER BY f.sent_at DESC,f.id DESC LIMIT 26 OFFSET ?
+     `).bind(user.id,...scopeParams,page*25).all();
+     return json({messages:rows.results.slice(0,25),more:rows.results.length>25});
+   }
  }
  const chatEnabled=async()=>{
    if(isAdmin||!user.group_id)return false;

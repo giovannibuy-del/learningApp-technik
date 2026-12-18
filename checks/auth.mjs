@@ -1,5 +1,5 @@
 import {createWorker} from '../worker/index.mjs';import fs from 'node:fs';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import os from 'node:os';import path from 'node:path';
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0003_solution_views','0004_presence','0005_group_chat','0006_solution_view_sources','0007_class_teachers','0008_feedback'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumio-auth-')),file=path.join(dir,'test.db');const schema=['0001_access','0003_solution_views','0004_presence','0005_group_chat','0006_solution_view_sources','0007_class_teachers','0008_feedback','0009_feedback_reads'].map(name=>fs.readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8')).join('\n');
 const python=`import sqlite3,json,sys\np=json.load(sys.stdin)\nc=sqlite3.connect(p['file']);c.row_factory=sqlite3.Row\nif 'schema' in p:c.executescript(p['schema']);c.commit();print('{}');sys.exit()\nr=[]\ntry:\n for q in p['queries']:\n  cur=c.execute(q['sql'],q['args']);rows=[dict(x) for x in cur.fetchall()];r.append({'results':rows,'meta':{'changes':max(0,cur.rowcount)}})\n c.commit();print(json.dumps(r))\nexcept Exception:\n c.rollback();raise\n`;
 function sql(queries){const r=spawnSync('python',['-c',python],{input:JSON.stringify({file,queries}),encoding:'utf8'});if(r.status)throw Error(r.stderr);return JSON.parse(r.stdout)}
 spawnSync('python',['-c',python],{input:JSON.stringify({file,schema})});
@@ -125,5 +125,21 @@ assert.equal(teacherInbox[0].chapterTitle,validCourse.chapters[0].title);
 const adminInbox=(await inboxFor('owner')).messages;
 assert.deepEqual(adminInbox.map(message=>message.comment).sort(),['Layout anpassen','Milo verbessern']);
 assert.equal((await req('/api/feedback/options','alice')).status,403);
+const getUnread=async who=>(await (await req('/api/feedback/inbox/unread',who)).json()).unread;
+const markRead=(who,id)=>req('/api/feedback/inbox/read',who,'POST',{id});
+assert.equal(await getUnread('owner'),2);
+assert.equal(await getUnread('teacher'),1);
+assert.equal(teacherInbox[0].read,0);
+assert.equal((await markRead('owner',teacherInbox[0].id)).status,404);
+assert.equal((await markRead('alice',teacherInbox[0].id)).status,403);
+assert.equal((await markRead('teacher',teacherInbox[0].id)).status,200);
+assert.equal((await markRead('teacher',teacherInbox[0].id)).status,200);
+assert.equal(await getUnread('teacher'),0);
+assert.equal((await inboxFor('teacher')).messages[0].read,1);
+users.teacher2=['teacher-2','teacher2@example.test'];
+assert.equal((await req('/api/members','owner','PUT',{email:users.teacher2[1],name:'Zweite Lehrperson',role:'teacher',groupId:a,active:true})).status,200);
+assert.equal(await getUnread('teacher2'),1);
+
+assert.equal(await getUnread('owner'),2);
 const production=(await import('../dist/server/index.js')).default;const builtScript=await production.fetch(new Request('https://lumio.test/app.js',{headers:{'oai-authenticated-user-id':users.owner[0],'oai-authenticated-user-email':users.owner[1]}}),env);assert.equal(builtScript.status,200);assert(!(await builtScript.text()).includes('Das Wetter beschreibt'));const deniedAsset=await production.fetch(new Request('https://lumio.test/app.js'),env);assert(!(await deniedAsset.text()).includes('const initial'));console.log('PASS: generated production Worker strips bundled demo content and gates real assets.');
 console.log('PASS: login gate, membership, stable identity binding, admin protection, group filtering, no answer leakage, foreign-topic attacks, isolated quiz progress, revocation, deactivation, CSRF, protected owner, optimistic locking.');fs.rmSync(dir,{recursive:true});

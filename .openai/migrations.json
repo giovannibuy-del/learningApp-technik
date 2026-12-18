@@ -32,6 +32,10 @@
     {
       "id": "0008_feedback",
       "sql": "CREATE TABLE feedback_messages (\n  id TEXT PRIMARY KEY,\n  sender_id TEXT REFERENCES members(id) ON DELETE SET NULL,\n  group_id TEXT REFERENCES learning_groups(id) ON DELETE SET NULL,\n  category TEXT NOT NULL CHECK (category IN ('content','milo','layout','general')),\n  topic_title TEXT,\n  chapter_title TEXT,\n  comment TEXT NOT NULL,\n  sent_at INTEGER NOT NULL\n);\nCREATE INDEX feedback_inbox ON feedback_messages(category,group_id,sent_at,id);\n"
+    },
+    {
+      "id": "0009_feedback_reads",
+      "sql": "CREATE TABLE feedback_reads (\n  member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,\n  feedback_id TEXT NOT NULL REFERENCES feedback_messages(id) ON DELETE CASCADE,\n  PRIMARY KEY(member_id,feedback_id)\n);\n"
     }
   ]
 }

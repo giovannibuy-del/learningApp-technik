@@ -10,11 +10,37 @@
   const help = document.querySelector('#help');
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = help.className;
+  button.className = help.className+' feedback-trigger';
   button.textContent = '✉';
   button.setAttribute('aria-label', 'Rückmeldung');
   button.title = 'Rückmeldung';
   help.before(button);
+  const badge=document.createElement('span');
+  badge.className='feedback-badge';
+  badge.hidden=true;
+  badge.setAttribute('aria-hidden','true');
+  button.append(badge);
+  let badgeRequest=0;
+  function setUnread(unread){
+    badge.hidden=unread===0;
+    badge.textContent=unread>99?'99+':String(unread);
+    button.setAttribute('aria-label',unread?`Rückmeldung · ${unread} ungelesene Meldungen`:'Rückmeldung');
+  }
+  async function refreshUnread(){
+    if(document.hidden)return;
+    const request=++badgeRequest;
+    try{
+      const {unread}=await api('/api/feedback/inbox/unread','GET',undefined,false);
+      if(request===badgeRequest)setUnread(unread);
+    }catch{
+      // Retain the last count while the mailbox is temporarily unavailable.
+    }
+  }
+  if(hasInbox){
+    refreshUnread();
+    window.setInterval(refreshUnread,15000);
+    document.addEventListener('visibilitychange',refreshUnread);
+  }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'feedback-dialog';
@@ -150,6 +176,7 @@
 
   async function openInbox(page=0) {
     showPanel('inbox');
+    refreshUnread();
     const request = ++inboxRequest;
     inbox.innerHTML = '<p role="status">Postfach wird geladen …</p>';
     try {
@@ -157,17 +184,38 @@
       if (request !== inboxRequest || !dialog.open) return;
       inbox.innerHTML = `<h3>Postfach</h3>
         ${data.messages.length ? data.messages.map(message => `
-          <article class="glass feedback-message">
-            <h4>${esc(categories[message.category])}</h4>
+          <details class="glass feedback-message" data-feedback-id="${esc(message.id)}">
+            <summary><strong>${esc(categories[message.category])}</strong>${message.read?'':' <span class="feedback-new">Neu</span>'}
+              <span class="feedback-message-meta">${esc(message.sender||'Gelöschtes Konto')} · ${new Date(message.sentAt).toLocaleString('de-CH')}</span>
+            </summary>
             ${message.topicTitle ? `<p><strong>${esc(message.topicTitle)}${message.chapterTitle ? ' · '+esc(message.chapterTitle) : ''}</strong></p>` : ''}
-            <p class="feedback-message-meta">${esc(message.sender||'Gelöschtes Konto')}${message.className ? ' · '+esc(message.className) : ''}
-              · ${new Date(message.sentAt).toLocaleString('de-CH')}</p>
+            ${message.className?`<p class="feedback-message-meta">${esc(message.className)}</p>`:''}
             <p class="feedback-message-comment">${esc(message.comment)}</p>
-          </article>`).join('') : '<p>Keine Meldungen vorhanden.</p>'}
+            <p role="status" data-feedback-read-status></p>
+          </details>`).join('') : '<p>Keine Meldungen vorhanden.</p>'}
         <div class="lesson-actions">
           ${page>0 ? '<button type="button" class="secondary" data-inbox-page="previous">Neuere Meldungen</button>' : ''}
           ${data.more ? '<button type="button" class="secondary" data-inbox-page="next">Ältere Meldungen</button>' : ''}
         </div>`;
+      inbox.querySelectorAll('[data-feedback-id]').forEach(message=>{
+        let marking=false;
+        message.addEventListener('toggle',async()=>{
+          const marker=message.querySelector('.feedback-new');
+          if(!message.open||!marker||marking)return;
+          marking=true;
+          const status=message.querySelector('[data-feedback-read-status]');
+          status.textContent='';
+          try {
+            await api('/api/feedback/inbox/read','POST',{id:message.dataset.feedbackId},false);
+            marker.remove();
+            refreshUnread();
+          } catch (error) {
+            status.textContent='Lesestatus konnte nicht gespeichert werden. '+error.message;
+          } finally {
+            marking=false;
+          }
+        });
+      });
       inbox.querySelector('[data-inbox-page=previous]')?.addEventListener('click',()=>openInbox(page-1));
       inbox.querySelector('[data-inbox-page=next]')?.addEventListener('click',()=>openInbox(page+1));
     } catch (error) {

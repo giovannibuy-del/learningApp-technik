@@ -177,3 +177,17 @@ button.danger-button:hover { background: #fff0f0; }
 .feedback-message h4,.feedback-message p {margin:0 0 5px}
 .feedback-message-meta {color:var(--muted);font-size:.85rem}
 .feedback-message-comment {white-space:pre-wrap}
+
+.feedback-trigger {position:relative}
+.feedback-badge {
+  position:absolute;inset:-5px -5px auto auto;display:grid;place-items:center;
+  min-width:18px;height:18px;padding:0 3px;border-radius:12px;
+  background:var(--accent,var(--purple));color:var(--navy,#17152a);
+  font:700 10px/1 system-ui,sans-serif;
+}
+.feedback-badge[hidden] {display:none}
+.feedback-message summary {cursor:pointer}
+.feedback-message summary .feedback-message-meta {display:block;margin-top:4px}
+.feedback-message[open] summary {margin-bottom:8px}
+.feedback-new {font-size:.8rem;font-weight:700;color:var(--ink);border:1px solid var(--accent,var(--purple));border-radius:8px;padding:1px 5px}
+[data-feedback-read-status]:empty {display:none}
