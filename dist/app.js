@@ -70,7 +70,7 @@ function normalizeOverview(overview){
  return {slots,hero:normalizeOverviewHero(overview?.hero),timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
 }
 const appearanceThemes=['glass','graphite','midnight','nature','tron','orbit','scope','liquid-earth'];
-const appearanceMilos=['animated','neutral','custom','cat'];
+const appearanceMilos=['animated','neutral','custom','cat','moon'];
 function normalizeSiteSettings(settings){
  const groups=settings?.groupAppearance;
  const groupAppearance=Object.fromEntries(Object.entries(groups&&typeof groups==='object'&&!Array.isArray(groups)?groups:{}).flatMap(([id,entry])=>{

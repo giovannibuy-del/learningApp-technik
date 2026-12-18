@@ -110,9 +110,11 @@ function duelRoundFeedback(game) {
   const still=motion||settings?.milo==='neutral';
   const catPose=right?'gluecklich-huepfen':'sarkastisch';
   const resistorPose=right?'happy-milo-arcade':'bad-08-streifen-verlieren';
-  const fallback=cat?`/assets/milo/${catPose}.png`:'/assets/milo-quiz/neutral-02-augenbrauen.png';
+  const moon=settings?.milo==='moon';
+  const moonBase=moon?moonMiloBase(right?'happy':'bad',game.round):'';
+  const fallback=moon?moonBase+'.png':cat?`/assets/milo/${catPose}.png`:'/assets/milo-quiz/neutral-02-augenbrauen.png';
   const custom=settings?.milo==='custom'&&settings.images?.[right?'happy':'bad'];
-  const source=custom&&(!still||custom.endsWith('.png'))?'/api/media/'+custom:still?fallback:
+  const source=moon?moonBase+(still?'.png':'.gif'):custom&&(!still||custom.endsWith('.png'))?'/api/media/'+custom:still?fallback:
     cat?`/assets/milo/${catPose}.gif`:`/assets/milo-quiz/${resistorPose}.gif`;
   return `<section class="duel-round-feedback ${right?'duel-round-right':''}" aria-label="Rundenergebnis">
     ${typeof personalResult==='boolean'?`<div class="duel-milo"><img src="${esc(source)}" onerror="this.onerror=null;this.src='${fallback}'" alt="" width="72" height="72"><strong>${right?'Richtig! +1 Punkt':'Daneben. Schau dir die Lösung an!'}</strong></div>`:''}

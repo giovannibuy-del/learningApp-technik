@@ -103,7 +103,7 @@ async function submitServerQuiz(answer,skip=false,restart=false){
  finally{document.body.dataset.saving='false'}
 }
 const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht',nature:'Lumio Natur · Original',tron:'Tron · Neonraster',orbit:'Orbit · Weltraum',scope:'Phosphor · Oszilloskop','liquid-earth':'Liquid Glass · Erde aus dem Orbit'};
-const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
+const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',moon:'Mond-Milo · animiert',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
 let previewMilo;
 
 async function uploadSiteImage(file,allowJpeg=false){
@@ -560,7 +560,8 @@ function mountGroupAppearanceEditor(){
    const custom=miloId==='custom'?settings.images.neutral:null;
    const neutralStill=miloId==='neutral'||reducedMotion.matches;
    const fallback='/assets/milo-quiz/neutral-02-augenbrauen.'+(neutralStill?'png':'gif');
-   const source=miloId==='cat'?'/assets/milo/schnurren.'+(reducedMotion.matches?'png':'gif'):
+   const source=miloId==='moon'?'/assets/milo-moon/neutral.'+(reducedMotion.matches?'png':'gif'):
+     miloId==='cat'?'/assets/milo/schnurren.'+(reducedMotion.matches?'png':'gif'):
      custom&&(!reducedMotion.matches||custom.endsWith('.png'))?'/api/media/'+custom:fallback;
    preview.dataset.previewTheme=themeId;
    applyThemeBackground(themeId,preview);

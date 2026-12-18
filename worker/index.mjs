@@ -59,7 +59,7 @@ function validOverview(overview) {
    && (overview.hero === undefined || validOverviewHero(overview.hero));
 }
 const themeChoices=['glass','graphite','midnight','nature','tron','orbit','scope','liquid-earth'];
-const miloChoices=['animated','neutral','custom','cat'];
+const miloChoices=['animated','neutral','custom','cat','moon'];
 function validGroupAppearance(groups,images){
  return groups && typeof groups==='object' && !Array.isArray(groups) && Object.keys(groups).length<=500 &&
    Object.entries(groups).every(([id,entry])=>text(id,100) && entry && typeof entry==='object' && !Array.isArray(entry)
