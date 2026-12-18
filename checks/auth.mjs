@@ -8,6 +8,7 @@ const DB={prepare:s=>new Statement(s),batch:async statements=>sql(statements)};c
 async function req(url,who,method='GET',body,origin='https://lumio.test'){const headers={};if(who){headers['oai-authenticated-user-id']=users[who][0];headers['oai-authenticated-user-email']=users[who][1]}if(body!==undefined){headers['Origin']=origin;headers['Content-Type']='application/json'}return app.fetch(new Request('https://lumio.test'+url,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env)}
 assert.equal((await req('/app.js')).status,200);assert(!(await (await req('/app.js')).text()).includes('SECRET_APP'));assert.equal((await req('/api/state')).status,401);assert.equal((await req('/api/state','outsider')).status,403);
 let state=await (await req('/api/state','owner')).json();assert.equal(state.user.role,'admin');assert(state.topics.length);const first=state.topics[0].id;const formatted=state.topics[0].course.chapters[0];
+formatted.repetition={kind:'link',label:'Wiederholen',url:'https://example.test/lesson.pdf'};
 formatted.contentHtml='<p><strong>Lerninhalt</strong></p>';
 formatted.explanationHtml='<p>Lösung mit H<sub>2</sub>O</p>';
 state.topics.push({course:{...structuredClone(state.topics[0].course),title:'Geheimer Bereich'}});let res=await req('/api/state','owner','PUT',state);assert.equal(res.status,200);state=await res.json();const second=state.topics[1].id;assert.equal((await req('/api/state','owner','PUT',{...state,version:1})).status,409);
@@ -30,7 +31,21 @@ const invalidMarkup=structuredClone(state);
 invalidMarkup.topics[0].course.chapters[0].explanationHtml='<img src=x>';
 assert.equal((await req('/api/state','owner','PUT',invalidMarkup)).status,400);
 assert(!(await (await req('/','alice')).text()).includes('Geheimer Bereich'));assert.equal((await req('/api/access','alice')).status,403);assert.equal((await req('/api/state','alice','PUT',state)).status,403);assert.equal((await req('/api/members','alice','PUT',{})).status,403);assert.equal((await req('/api/groups','alice','POST',{})).status,403);assert.equal((await req('/api/assignments','alice','PUT',{})).status,403);assert.equal((await req('/api/quiz','alice','POST',{topicId:second,chapter:0,answer:1})).status,403);assert.equal((await req('/api/progress','alice','PUT',{topicId:second,current:0})).status,403);assert.equal((await req('/api/groups','owner','POST',{name:'Bad'},'https://evil.test')).status,403);
-const answer=state.topics[0].course.chapters[0].correct;res=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer});assert.equal(res.status,200);alice=await res.json();assert(alice.topics[0].done.includes(0));const bob=await (await req('/api/state','bob')).json();assert.equal(bob.topics[0].done.length,0);assert.equal((await req('/api/members','owner','PUT',{email:users.owner[1],name:'owner',role:'user',active:false})).status,400);
+const answer=state.topics[0].course.chapters[0].correct;
+const wrongAnswer=(answer+1)%state.topics[0].course.chapters[0].answers.length;
+for(let attempt=1;attempt<=3;attempt++){
+  const attemptResponse=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer:wrongAnswer});
+  assert.equal(attemptResponse.status,200);
+  const attempted=(await attemptResponse.json()).topics[0];
+  assert.equal(attempted.practice[0].wrong,attempt);
+  assert.equal(!!attempted.automaticSolutions[0],attempt===3);
+  assert(!attempted.done.includes(0));
+  assert.equal(attempted.course.chapters[0].repetition.url,'https://example.test/lesson.pdf');
+}
+const unlocked=(await freshState('alice')).topics[0].automaticSolutions[0];
+assert.equal(unlocked.explanationHtml,formatted.explanationHtml);
+assert.equal(sql([{sql:'SELECT views FROM solution_views WHERE topic_id=? AND chapter=0',args:[first]}])[0].results[0].views,1);
+res=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer});assert.equal(res.status,200);alice=await res.json();assert(alice.topics[0].done.includes(0));const bob=await (await req('/api/state','bob')).json();assert.equal(bob.topics[0].done.length,0);assert.equal((await req('/api/members','owner','PUT',{email:users.owner[1],name:'owner',role:'user',active:false})).status,400);
 await req('/api/assignments','owner','PUT',{groupId:a,topicIds:[]});alice=await (await req('/api/state','alice')).json();assert.equal(alice.topics.length,0);assert.equal((await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer})).status,403);
 await req('/api/members','owner','PUT',{email:users.alice[1],name:'alice',role:'user',groupId:a,active:false});assert.equal((await req('/api/state','alice')).status,403);assert.equal((await req('/app.js','alice')).status,403);
 let large=await (await req('/api/state','owner')).json();for(let i=0;i<6;i++){const chapter=structuredClone(large.topics[0].course.chapters[0]);chapter.content='x'.repeat(90000);large.topics[0].course.chapters.push(chapter)}assert.equal((await req('/api/state','owner','PUT',large)).status,200);large=await (await req('/api/state','owner')).json();assert.equal(large.topics[0].course.chapters.length,11);assert.equal(large.topics[0].course.chapters[10].content.length,90000);const malformed=structuredClone(large);malformed.topics[0].course.chapters[0].minutes='<img src=x onerror=alert(1)>';assert.equal((await req('/api/state','owner','PUT',malformed)).status,400);console.log('PASS: chunked storage for larger courses.');

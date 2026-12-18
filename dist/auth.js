@@ -90,6 +90,10 @@ async function submitServerQuiz(answer,skip=false){
    if(!skip&&typeof reactMilo==='function')reactMilo(result.topics.find(item=>item.id===topic.id)?.practice?.[chapter]?.last,topic.id,chapter);
    window.scrollTo(0,launched?0:y);
    if(launched)focusQuestion();
+   else if(current?.id===topic.id&&view==='course'&&state.current===chapter
+     &&current.practice?.[chapter]?.wrong===3&&current.automaticSolutions?.[chapter]){
+     document.querySelector('#lesson-solution')?.scrollIntoView({block:'nearest'});
+   }
    else if(!complete&&current?.id===topic.id&&view==='course'&&technicalEdition)focusNextLearningTopic();
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}

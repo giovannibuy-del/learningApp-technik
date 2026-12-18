@@ -429,12 +429,38 @@ function technicalReview(){
    <section class="glass admin-card"><h2>Gelöste Aufgaben erneut üben</h2>
    ${solved.length?solved.map(row).join(''):'<p>Noch keine gelösten Aufgaben.</p>'}</section></div>`;
 }
-function solutionControl() {
+function solutionMarkup(chapter,solution){
+ return `<strong>${solution.answers.length===1?'Lösung':'Akzeptierte Lösungen'}</strong>
+   ${chapter.format==='calculation'?calculationSolution(solution.answers):`<ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>`}
+   <div class="formatted-text">${formattedChapterText(solution,'explanation')}</div>`;
+}
+
+function solutionControl(chapter,automatic){
  return `<div class="lesson-solution">
-   <button class="secondary" type="button" data-show-solution aria-expanded="false" aria-controls="lesson-solution">Lösung anzeigen</button>
-   <div id="lesson-solution" role="status"></div>
+   ${automatic?'<p>Nach drei Fehlversuchen zeigt Lumio die Lösung.</p>':''}
+   <button class="secondary" type="button" data-show-solution aria-expanded="${!!automatic}" aria-controls="lesson-solution">${automatic?'Lösung ausblenden':'Lösung anzeigen'}</button>
+   <div id="lesson-solution" role="status" ${automatic?'':'hidden'}>${automatic?solutionMarkup(chapter,automatic):''}</div>
  </div>`;
 }
+
+function repetitionMarkup(item){
+ if(!item)return '';
+ let material='';
+ if(item.kind==='link'){
+   let url;
+   try{url=new URL(item.url);}catch{return '';}
+   if(url.protocol!=='https:'||url.username||url.password)return '';
+   material=`<a class="secondary" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(item.label)} ↗</a>`;
+ }else if(item.kind==='upload'&&/^[a-f0-9-]{36}\.(mp4|webm|mp3|pdf)$/.test(item.id)){
+   const path='/api/media/'+item.id;
+   material=item.id.endsWith('.pdf')?`<a class="secondary" href="${path}" download>${esc(item.label)} · PDF herunterladen</a>`:
+     item.id.endsWith('.mp3')?`<p>${esc(item.label)}</p><audio controls preload="none" src="${path}"></audio>`:
+     `<p>${esc(item.label)}</p><div class="lesson-video"><video controls preload="none" src="${path}"></video></div>`;
+ }
+ return material?`<section class="glass repetition-card" aria-label="Empfehlung zur Wiederholung">
+   <h3>Zur Wiederholung empfohlen</h3>${material}</section>`:'';
+}
+
 async function showLessonSolution(event) {
  const button=event.currentTarget;
  const output=button.nextElementSibling;
@@ -453,9 +479,7 @@ async function showLessonSolution(event) {
      ? await api('/api/solution','POST',{topicId:topic.id,chapter:index},false)
      : {answers:['fill','calculation'].includes(chapter.format)?chapter.answers:[chapter.answers[chapter.correct]],explanation:chapter.explanation,explanationHtml:chapter.explanationHtml};
    if(!button.isConnected)return;
-   output.innerHTML=`<strong>${solution.answers.length===1?'Lösung':'Akzeptierte Lösungen'}</strong>
-     ${chapter.format==='calculation'?calculationSolution(solution.answers):`<ul>${solution.answers.map(answer=>`<li>${chapter.format==='image'?answerImageMarkup(answer):`<code>${esc(answer)}</code>`}</li>`).join('')}</ul>`}
-     <div class="formatted-text">${formattedChapterText(solution,'explanation')}</div>`;
+   output.innerHTML=solutionMarkup(chapter,solution);
    button.textContent='Lösung ausblenden';
    button.setAttribute('aria-expanded','true');
  } catch(error) {
@@ -498,6 +522,7 @@ function technicalCourse(){
  const index=state.current,questions=state.course.chapters,chapter=questions[index];
  const item=state.topics[state.activeTopic].practice?.[index];
  const retry=freshPractice?.topicIndex===state.activeTopic&&freshPractice.questionIndex===index;
+ const automatic=!retry&&state.topics[state.activeTopic].automaticSolutions?.[index];
  const checked=!retry&&item?.last!=='skip'&&Object.hasOwn(state.answers,index);
  const right=checked&&(item?.last ? item.last==='right' : state.done.includes(index));
  const game=typeof learningGames==='undefined'?'':learningGames.card();
@@ -519,16 +544,18 @@ function technicalCourse(){
        </div>
      </form>
    </section>
+   ${automatic?solutionControl(chapter,automatic):''}
+   ${needsPractice(item)?repetitionMarkup(chapter.repetition):''}
    <details class="question-hint glass">
      <summary>${chapter.video?'Lernhinweis und Video anzeigen':'Lernhinweis anzeigen'}</summary>
      ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Illustration zu ${esc(chapter.title)}">`:''}
      <div class="lesson-body">${formattedChapterText(chapter,'content')}</div>
      ${lessonVideo(chapter)}
-     ${solutionControl()}
+     ${automatic?'':solutionControl(chapter)}
    </details>
  </div>`;
 }
-function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${formattedChapterText(c,'content')}</div>${lessonVideo(c)}${solutionControl()}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?formattedChapterText(c,'explanation'):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${formattedChapterText(c,'content')}</div>${lessonVideo(c)}${solutionControl(c,state.topics[state.activeTopic].automaticSolutions?.[i])}${needsPractice(state.topics[state.activeTopic].practice?.[i])?repetitionMarkup(c.repetition):''}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?formattedChapterText(c,'explanation'):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
 function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
@@ -697,6 +724,58 @@ function loadLessonVideo(event) {
  player.focus();
 }
 
+function editorRepetitionFields(chapter){
+ const item=chapter.repetition;
+ return `<fieldset class="editor-media">
+   <legend>Empfehlung zur Wiederholung</legend>
+   <p>Hinterlege einen HTTPS-Link oder lade ein Lernvideo, einen Podcast oder ein PDF hoch. Lumio zeigt die Empfehlung nach einem Fehlversuch oder beim Wiederholen der übersprungenen Aufgabe an.</p>
+   <label for="repetition-label">Titel des Materials</label>
+   <input id="repetition-label" name="repetitionLabel" maxlength="100" value="${esc(item?.label??'')}">
+   <label for="repetition-url">HTTPS-Link zum Lernmaterial</label>
+   <input id="repetition-url" name="repetitionUrl" type="url" maxlength="2000" value="${esc(item?.url??'')}">
+   <label for="repetition-file">Datei hochladen (MP4, WebM, MP3 oder PDF)</label>
+   <input id="repetition-file" name="repetitionFile" type="file" accept=".mp4,.webm,.mp3,.pdf">
+   ${item?.kind==='upload'?'<p>Eine Datei ist bereits hinterlegt.</p>':''}
+   ${item?'<label class="editor-check"><input type="checkbox" name="removeRepetition"> Empfehlung entfernen</label>':''}
+   <p id="repetition-status" role="status"></p>
+ </fieldset>`;
+}
+
+async function readEditorRepetition(form,old){
+ const labelField=form.elements?.namedItem('repetitionLabel');
+ if(!labelField)return old.repetition;
+ if(form.elements.namedItem('removeRepetition')?.checked)return undefined;
+ const label=labelField.value.trim();
+ const url=form.elements.namedItem('repetitionUrl').value.trim();
+ const file=form.elements.namedItem('repetitionFile').files[0];
+ if(!file&&!url&&old.repetition?.kind!=='upload')return undefined;
+ if(!label)throw new Error('Gib einen Titel für die Wiederholungsempfehlung ein.');
+ if(file&&url)throw new Error('Wähle für diese Empfehlung entweder eine Datei oder einen Link.');
+ if(file){
+   const extension=file.name.split('.').at(-1).toLowerCase();
+   const type={mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',pdf:'application/pdf'}[extension];
+   if(!type)throw new Error('Wähle eine MP4-, WebM-, MP3- oder PDF-Datei.');
+   const limit=extension==='pdf'?30:95;
+   if(file.size>limit*1_000_000)throw new Error('Die Datei ist grösser als '+limit+' MB.');
+   const status=form.querySelector('#repetition-status');
+   status.textContent='Lernmaterial wird hochgeladen …';
+   try{
+     const response=await fetch('/api/media',{method:'POST',headers:{'Content-Type':type},body:file});
+     const result=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(result.error||'Der Upload ist fehlgeschlagen.');
+     status.textContent='Upload abgeschlossen.';
+     return {kind:'upload',label,id:result.id};
+   }catch(error){status.textContent=error.message;throw error;}
+ }
+ if(url){
+   let source;
+   try{source=new URL(url);}catch{throw new Error('Gib einen gültigen HTTPS-Link ein.');}
+   if(source.protocol!=='https:'||source.username||source.password)throw new Error('Gib einen HTTPS-Link ohne Zugangsdaten ein.');
+   return {kind:'link',label,url};
+ }
+ return {...old.repetition,label};
+}
+
 function editorVideoFields(chapter) {
  const kind = chapter.video?.kind || '';
  return `<fieldset class="editor-media">
@@ -782,7 +861,7 @@ function admin() {
              <input id="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
              ${chapter.image?'<label class="editor-check"><input type="checkbox" name="removeImage"> Bild entfernen</label>':''}</div>
          </div>
-         ${serverMode&&technicalEdition?editorVideoFields(chapter):''}
+         ${serverMode&&technicalEdition?editorVideoFields(chapter)+editorRepetitionFields(chapter):''}
        `)}
        ${adminPanel('quiz', `
          <p>Wähle den Fragetyp, hinterlege die richtige Lösung und ergänze einen Lösungsweg.</p>
@@ -1034,9 +1113,12 @@ function mountEditorForm(form) {
        });
      }
      const video=await readEditorVideo(form,old);
+     const repetition=await readEditorRepetition(form,old);
      if(!form.isConnected||state.topics[state.activeTopic]!==topic||editorIndex!==index) {
        return toast('Der Lernbereich wurde gewechselt. Bitte den Beitrag erneut öffnen und speichern.');
      }
+     if(repetition)updated.repetition=repetition;
+     else delete updated.repetition;
      if(video) updated.video=video;
      else delete updated.video;
      if(image) updated.image=image;

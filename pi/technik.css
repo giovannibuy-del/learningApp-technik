@@ -1141,3 +1141,10 @@ dialog input[readonly] {
   margin-bottom:12px;
 }
 #layout-preview-sample {margin-top:14px}
+
+.repetition-card {padding:14px;border-radius:14px;min-width:0}
+.repetition-card h3 {margin:0 0 8px}
+.repetition-card audio,.repetition-card video {display:block;width:100%;max-width:100%}
+.question-workspace > .lesson-solution {
+  padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--glass);
+}

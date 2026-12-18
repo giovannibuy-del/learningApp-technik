@@ -66,6 +66,22 @@ try {
   await media.play(request(null, {}, 'HEAD'), imageResponse, animationId);
   assert.equal(imageResponse.headers['Content-Type'], 'image/gif');
 
+  for (const [type,contents,extension] of [
+    ['application/pdf','%PDF-1.7\n%%EOF','pdf'],
+    ['audio/mpeg','ID3fake-audio','mp3']
+  ]) {
+    const asset = response();
+    await media.upload(request(Buffer.from(contents), {origin:url.origin,'content-type':type}), asset, url);
+    assert.equal(asset.status,201);
+    const {id}=JSON.parse(asset.bytes());
+    assert(id.endsWith('.'+extension));
+    const downloaded=response();
+    await media.play(request(null,{},'GET'),downloaded,id);
+    assert.equal(downloaded.headers['Content-Type'],type);
+    assert.equal(downloaded.bytes().toString(),contents);
+    if(extension==='pdf')assert.match(downloaded.headers['Content-Disposition'],/^attachment/);
+  }
+
 } finally {
   await rm(directory, { recursive:true, force:true });
 }
