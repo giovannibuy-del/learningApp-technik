@@ -68,7 +68,7 @@ async function deleteServerTopic(id){
    document.body.dataset.saving='false';
  }
 }
-async function submitServerQuiz(answer,skip=false){
+async function submitServerQuiz(answer,skip=false,restart=false){
  if(document.body.dataset.saving==='true')return;
  document.body.dataset.saving='true';
  const topic=state.topics[state.activeTopic],chapter=state.current;
@@ -76,7 +76,7 @@ async function submitServerQuiz(answer,skip=false){
  const complete=learningTopicComplete(topic);
  try{
    await saveQueue;
-   const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,...(skip?{skip:true}:{answer})});
+   const result=await api('/api/quiz','POST',{topicId:topic.id,chapter,...(skip?{skip:true}:{answer,...(restart?{restart:true}:{})})});
    const y=window.scrollY;
    applyServerData(result);
    const current=state.topics[state.activeTopic];

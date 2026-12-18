@@ -227,6 +227,43 @@ function overviewHeroMarkup(natureHome,preview=false){
     ? `<div class="signal-flow">${hero.signals.map((label,index)=>`<span>${esc(label||defaultHeroSignals[index])}</span>`).join('')}</div>`
     : natureHome&&hero.showSignals?'<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>':''}</section>`;
 }
+function overviewLessonOptions(topic){
+ return topic.course.chapters.map((chapter,index)=>`<option value="${index}">${esc(chapter.title)}</option>`).join('');
+}
+function overviewLearningPicker(){
+ return `<form class="glass admin-card overview-learning-picker" id="overview-learning-picker">
+   <div><label for="overview-path">Lernpfad</label>
+     <select id="overview-path" name="path">${state.topics.map((topic,index)=>`<option value="${index}" ${index===state.activeTopic?'selected':''}>${esc(topic.course.title)}</option>`).join('')}</select>
+   </div>
+   <div><label for="overview-lesson">Aufgabe</label>
+     <select id="overview-lesson" name="lesson">${overviewLessonOptions(state.topics[state.activeTopic])}</select>
+   </div>
+   <button class="primary" type="submit">Lerninhalt öffnen ↗</button>
+ </form>`;
+}
+function mountOverviewLearningPicker(){
+ const form=document.querySelector('#overview-learning-picker');
+ const path=form?.elements?.namedItem('path'),lesson=form?.elements?.namedItem('lesson');
+ if(!path||!lesson)return;
+ lesson.value=String(state.current);
+ path.onchange=()=>{
+   lesson.innerHTML=overviewLessonOptions(state.topics[Number(path.value)]);
+ };
+ form.onsubmit=event=>{
+   event.preventDefault();
+   const topicIndex=Number(path.value),questionIndex=Number(lesson.value);
+   if(!state.topics[topicIndex]?.course.chapters[questionIndex])return;
+   freshPractice=undefined;
+   switchTopic(topicIndex);
+   openFooterQuestion(questionIndex);
+   const hint=document.querySelector('.question-hint');
+   if(hint){
+     hint.open=true;
+     hint.querySelector('summary')?.focus({preventScroll:true});
+     hint.scrollIntoView({block:'nearest'});
+   }
+ };
+}
 function home(){const done=state.done.length;
 const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
@@ -238,7 +275,7 @@ const training=['HTML','CSS'].flatMap(language=>{
 }).join(' | ');
 return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
-  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewLearningPicker()+overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function answerImageMarkup(answer,index=0){
  return validAnswerImage(answer)?`<img class="answer-image" src="/api/media/${answer.id}" alt="${esc(answer.alt||`Bild ${index+1}`)}">`:'';
 }
@@ -389,7 +426,7 @@ function questionPrompt(question, language='HTML', html){
    : `<p>${esc(lines.join(' '))}</p>`).join('');
 }
 let freshPractice;
-const needsPractice = item => item?.last==='wrong'||item?.last==='skip';
+const needsPractice = item => item?.last==='wrong'||item?.last==='skip'||item?.reviewPending===true;
 function openForPractice(topicIndex,questionIndex){
  switchTopic(topicIndex);
  freshPractice={topicIndex,questionIndex};
@@ -421,9 +458,9 @@ function technicalReview(){
  }));
  const row=({question,item,topic,topicIndex,index})=>`<button class="chapter-link practice-row" type="button" onclick="openForPractice(${topicIndex},${index})">
    <span>↻</span><span><strong>${esc(question.title)}</strong><small>${esc(topic.course.title)}</small></span>
-   ${needsPractice(item)?`<span class="practice-status">${item.last==='skip'?'Übersprungen':'Fehlversuch'}${item.wrong>1?` · ${item.wrong} Fehlversuche`:''}</span>`:''}
+   ${needsPractice(item)?`<span class="practice-status">${item.last==='skip'?'Übersprungen':item.last==='right'?'Erneut festigen':'Fehlversuch'}${item.wrong>1?` · ${item.wrong} Fehlversuche`:''}</span>`:''}
  </button>`;
- return heading('WIEDERHOLEN','Deine Wiederholungsliste','Übersprungene Aufgaben und Aufgaben mit Fehlversuchen erscheinen hier automatisch.')
+ return heading('WIEDERHOLEN','Deine Wiederholungsliste','Übersprungene Aufgaben und Aufgaben mit Fehlversuchen erscheinen hier automatisch. Löse eine Aufgabe bei der Wiederholung im ersten Versuch, um sie aus «Noch zu üben» zu entfernen.')
    +`<div class="practice-grid"><section class="glass admin-card"><h2>Noch zu üben (${pending.length})</h2>
    ${pending.length?pending.map(row).join(''):'<p>Keine offenen Wiederholungen.</p>'}</section>
    <section class="glass admin-card"><h2>Gelöste Aufgaben erneut üben</h2>
@@ -1183,6 +1220,7 @@ if(!state.topics.length){
  return;
 }document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
 mountOverviewWidgets();
+if(technicalEdition&&view==='home')mountOverviewLearningPicker();
 document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 document.querySelectorAll('[data-show-solution]').forEach(button=>{button.onclick=showLessonSolution});
 if(typeof learningGames!=='undefined'){
@@ -1193,10 +1231,13 @@ if(typeof learningGames!=='undefined'){
 }
 document.querySelector('#breadcrumb').textContent=({home:'Übersicht',course:'Mein Lernpfad',review:'Wiederholen',admin:'Inhalte verwalten'})[view];document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));document.querySelector('.nav small').textContent=state.course.chapters.length;document.querySelector('.save-status').innerHTML='<i></i> '+(storageOK?'Lokal gespeichert':'Nicht gespeichert');const q=document.querySelector('#quiz-form');if(q)q.onsubmit=async e=>{e.preventDefault();const item=state.course.chapters[state.current], received=new FormData(q).get('answer');
 const a=item.format==='calculation'?new FormData(q).getAll('calculation'):item.format==='fill'?String(received??'').trim().normalize('NFC'):Number(received);
-if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');freshPractice=undefined;if(serverMode){await submitServerQuiz(a);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=learningTopicComplete(state.topics[state.activeTopic]);state.answers[state.current]=a;
+if(item.format==='fill'&&!a)return toast('Fülle zuerst die Lücke aus.');const restart=freshPractice?.topicIndex===state.activeTopic&&freshPractice.questionIndex===state.current;freshPractice=undefined;if(serverMode){await submitServerQuiz(a,false,restart);return;}const games=typeof learningGames==='undefined'?null:learningGames, complete=learningTopicComplete(state.topics[state.activeTopic]);state.answers[state.current]=a;
 const correct=item.format==='calculation'?validCalculationInput(a,item.answers.length)&&item.answers.every((target,index)=>calculationMatches(a[index],target)):item.format==='fill'?item.answers.some(value=>value.trim().normalize('NFC')===a):a===item.correct;
 if(correct&&!state.done.includes(state.current))state.done.push(state.current);
 const practice=state.topics[state.activeTopic].practice??={};
 const attempt=practice[state.current]??={wrong:0,skips:0};
+const roundWrong=restart||attempt.last!=='wrong'?0:(attempt.roundWrong??attempt.wrong);
+attempt.reviewPending=correct&&(roundWrong>0||(!restart&&attempt.reviewPending===true));
+attempt.roundWrong=correct?0:roundWrong+1;
 attempt.last=correct?'right':'wrong';if(!correct)attempt.wrong++;save();const y=window.scrollY, started=games?.autoStart(complete);render();if(typeof reactMilo==='function')reactMilo(attempt.last,state.topics[state.activeTopic].id??state.activeTopic,state.current);window.scrollTo(0,started?0:y);if(started)focusQuestion();else if(correct&&!complete&&technicalEdition)focusNextLearningTopic()};bindNewTopicForm();const deleteButton=document.querySelector('#delete-topic');if(deleteButton)deleteButton.onclick=deleteActiveTopic;const form=document.querySelector('#editor');if(typeof mountCompanionEditor==='function')mountCompanionEditor();if(typeof syncMiloTask==='function')syncMiloTask();if(form)mountEditorForm(form);const imp=document.querySelector('#import');if(imp)imp.onchange=async()=>{if(serverMode&&sessionUser.role!=='admin')return;const file=imp.files[0];if(!file)return;if(file.size>6*1024*1024)return toast('Die Datei ist zu gross (maximal 6 MB).');try{const data=JSON.parse(await file.text());if(!valid(data))throw Error();if(!confirm('Alle Oberbegriffe, Beiträge und Fortschritte in diesem Browser durch die importierten Daten ersetzen?'))return;const previous=state.settings;state=normalizeState(data);if(!data.settings)state.settings=previous;if(serverMode)state.topics.forEach(t=>delete t.id);editorIndex=0;save();render();if(typeof refreshCompanion==='function')refreshCompanion();toast('Dein Lernraum wurde importiert.')}catch(e){toast('Diese Datei enthält keine gültigen Lumio-Daten.')}}}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view));document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('home')};document.querySelector('#help').onclick=()=>document.querySelector('#info').showModal();document.querySelector('#info .close').onclick=()=>document.querySelector('#info').close();render();

@@ -50,7 +50,12 @@ assert.equal((await req('/api/solution','alice','POST',{topicId:first,chapter:0}
 const dashboard=await (await req('/api/learning-dashboard','owner')).json();
 const counts=dashboard.students.find(student=>student.name==='alice').topics[0].solutions[0];
 assert.deepEqual([counts.views,counts.manual,counts.automatic,counts.unknown],[3,1,1,1]);
-res=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer});assert.equal(res.status,200);alice=await res.json();assert(alice.topics[0].done.includes(0));const bob=await (await req('/api/state','bob')).json();assert.equal(bob.topics[0].done.length,0);assert.equal((await req('/api/members','owner','PUT',{email:users.owner[1],name:'owner',role:'user',active:false})).status,400);
+res=await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer});assert.equal(res.status,200);alice=await res.json();assert(alice.topics[0].done.includes(0));
+assert.equal(alice.topics[0].practice[0].reviewPending,true);
+const retry=(await (await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer,restart:true})).json()).topics[0];
+assert.equal(retry.practice[0].reviewPending,false);
+assert.equal(retry.practice[0].wrong,3);
+const bob=await (await req('/api/state','bob')).json();assert.equal(bob.topics[0].done.length,0);assert.equal((await req('/api/members','owner','PUT',{email:users.owner[1],name:'owner',role:'user',active:false})).status,400);
 await req('/api/assignments','owner','PUT',{groupId:a,topicIds:[]});alice=await (await req('/api/state','alice')).json();assert.equal(alice.topics.length,0);assert.equal((await req('/api/quiz','alice','POST',{topicId:first,chapter:0,answer})).status,403);
 await req('/api/members','owner','PUT',{email:users.alice[1],name:'alice',role:'user',groupId:a,active:false});assert.equal((await req('/api/state','alice')).status,403);assert.equal((await req('/app.js','alice')).status,403);
 let large=await (await req('/api/state','owner')).json();for(let i=0;i<6;i++){const chapter=structuredClone(large.topics[0].course.chapters[0]);chapter.content='x'.repeat(90000);large.topics[0].course.chapters.push(chapter)}assert.equal((await req('/api/state','owner','PUT',large)).status,200);large=await (await req('/api/state','owner')).json();assert.equal(large.topics[0].course.chapters.length,11);assert.equal(large.topics[0].course.chapters[10].content.length,90000);const malformed=structuredClone(large);malformed.topics[0].course.chapters[0].minutes='<img src=x onerror=alert(1)>';assert.equal((await req('/api/state','owner','PUT',malformed)).status,400);console.log('PASS: chunked storage for larger courses.');

@@ -193,7 +193,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      const progress=readProgress(row.data?JSON.parse(row.data):null,course);
      const difficulties=course.chapters.flatMap((chapter,index)=>{
        const item=progress.practice[index];
-       return item&&(item.wrong||item.skips)?[{title:chapter.title,wrong:item.wrong,skips:item.skips,pending:item.last!=='right'}]:[];
+       return item&&(item.wrong||item.skips)?[{title:chapter.title,wrong:item.wrong,skips:item.skips,pending:item.last!=='right'||item.reviewPending===true}]:[];
      });
      const solutions = byTopic.get(JSON.stringify([row.id, row.topic_id])) ?? [];
      solutions.sort((first, second) => first.chapter - second.chapter);
@@ -419,6 +419,9 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      current=Math.min(b.chapter+1,course.chapters.length-1);
    }else{
      const { answer, right } = checkAnswer(chapter, b.answer);
+     const roundWrong=b.restart===true||entry.last!=='wrong'?0:(entry.roundWrong??entry.wrong);
+     entry.reviewPending=right&&(roundWrong>0||(b.restart!==true&&entry.reviewPending===true));
+     entry.roundWrong=right?0:roundWrong+1;
      topic.answers[b.chapter]=answer;
      entry.last=right?'right':'wrong';
      if(right&&!topic.done.includes(b.chapter))topic.done.push(b.chapter);
