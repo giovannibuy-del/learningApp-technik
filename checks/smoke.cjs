@@ -10,3 +10,11 @@ const cssBlock=run(`renderFormattedHtml('<pre><code class="language-css">p { col
 assert(cssBlock.includes('<figcaption>CSS</figcaption>'));
 assert(cssBlock.includes('code-token-attribute">color'));
 assert(cssBlock.includes('code-token-value">#aabbcc'));
+vm.runInContext(fs.readFileSync(__dirname+'/../dist/duels.js','utf8').replaceAll('sessionUser','testSessionUser'),context);
+context.testSessionUser={id:'a'};
+context.testDuel={players:[{id:'a',name:'Ada',correct:2,milliseconds:800},{id:'b',name:'Ben',correct:2,milliseconds:1200}],total:3,winner:'a',topicIds:['html'],solution:{results:[true,false]}};
+assert(run("duelFinale(testDuel,testDuel.players[1])").includes('Ada gewinnt!'));
+assert(run("duelFinale(testDuel,testDuel.players[1])").includes('schnellere Antwortzeit'));
+assert(run("duelFinale({...testDuel,winner:null},testDuel.players[1])").includes('Unentschieden'));
+assert(run('duelRoundFeedback(testDuel)').includes('Richtig! +1 Punkt'));
+assert(!run('duelRoundFeedback({...testDuel,solution:{results:[false,true]}})').includes('duel-milo'));

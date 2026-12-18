@@ -130,3 +130,38 @@ button.danger-button:hover { background: #fff0f0; }
   font-family:ui-monospace,monospace;
   white-space:pre;
 }
+
+.duel-progress {display:flex;align-items:center;gap:12px;margin:12px 0;color:var(--muted)}
+.duel-progress progress {flex:1;min-width:30px;height:9px;accent-color:var(--accent,var(--purple))}
+.duel-scoreboard {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  list-style:none;padding:0;margin:10px 0;
+}
+.duel-scoreboard li {
+  display:grid;gap:4px;padding:10px;border:1px solid var(--line);
+  border-radius:12px;background:var(--surface,var(--glass));color:var(--ink);overflow-wrap:anywhere;
+}
+.duel-scoreboard strong {font-size:1.45rem}
+.duel-scoreboard small {font-size:.78rem;font-weight:600}
+.duel-first > span > small:first-child {display:block;color:var(--duel-gold)}
+.duel-scoreboard .duel-first {border-color:var(--duel-gold);box-shadow:inset 0 0 20px #ecaa392a}
+.duel-round-feedback {margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px}
+.duel-round-right {border-color:var(--accent,var(--purple))}
+.duel-milo {display:flex;align-items:center;gap:10px;color:var(--ink);animation:duel-reveal .28s ease-out both}
+.duel-milo img {object-fit:contain}
+.duel-round-results {list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.duel-round-results li {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.duel-result-correct {color:var(--accent,var(--purple));font-weight:700}
+.duel-finale {
+  --duel-gold:#ffc55f;
+  margin-top:12px;padding:clamp(12px,4vw,28px);border:1px solid var(--line);
+  border-radius:18px;text-align:center;background:var(--glass);overflow-wrap:anywhere;
+}
+.duel-finale-won {
+  border-color:#ffc55f88;
+  background:radial-gradient(ellipse at 50% 0%,#ffbb4d39,transparent 70%),var(--glass);
+}
+.duel-finale h3 {font-size:clamp(1.45rem,5vw,2.6rem);margin:4px 0}
+.duel-trophy {display:inline-block;font-size:2.75rem;animation:duel-reveal .4s ease-out both}
+@keyframes duel-reveal {from {opacity:0;transform:translateY(7px) scale(.94)} to {opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce) {.duel-milo,.duel-trophy {animation:none}}

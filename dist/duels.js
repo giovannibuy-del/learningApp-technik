@@ -80,6 +80,53 @@ function duelList(data) {
     </div></section>`;
 }
 
+function duelScoreboard(game, final=false) {
+  const players=final&&game.winner
+    ? [...game.players].sort((a,b)=>Number(b.id===game.winner)-Number(a.id===game.winner))
+    : game.players;
+  return `<ul class="duel-scoreboard" aria-label="${final?'Endstand':'Punktestand'}">${players.map(player=>{
+    const won=final&&player.id===game.winner;
+    const seconds=(player.milliseconds/1000).toLocaleString('de-CH',{maximumFractionDigits:2});
+    return `<li class="${won?'duel-first':''}">
+      <span>${won?'<small>Gewonnen</small>':''}${esc(player.name)}${player.id===sessionUser.id?' <small>· Du</small>':''}</span>
+      <strong>${player.correct}<small> / ${game.total} richtig</small></strong>
+      ${final?`<small>${seconds} s für richtige Antworten</small>`:''}
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+function duelRoundFeedback(game) {
+  const results=game.solution.results;
+  const right=results[game.players.findIndex(player=>player.id===sessionUser.id)]===true;
+  const motion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const settings=state.settings;
+  const cat=settings?.milo==='cat'||typeof resistorMilo==='undefined';
+  const still=motion||settings?.milo==='neutral';
+  const fallback=cat?'/assets/milo/gluecklich-huepfen.png':'/assets/milo-quiz/neutral-02-augenbrauen.png';
+  const custom=settings?.milo==='custom'&&settings.images?.happy;
+  const source=custom&&(!still||custom.endsWith('.png'))?'/api/media/'+custom:still?fallback:
+    cat?'/assets/milo/gluecklich-huepfen.gif':'/assets/milo-quiz/happy-milo-arcade.gif';
+  return `<section class="duel-round-feedback ${right?'duel-round-right':''}" aria-label="Rundenergebnis">
+    ${right?`<div class="duel-milo"><img src="${esc(source)}" onerror="this.onerror=null;this.src='${fallback}'" alt="" width="72" height="72"><strong>Richtig! +1 Punkt</strong></div>`:''}
+    <ul class="duel-round-results">${game.players.map((player,index)=>{
+      const result=results[index];
+      return `<li><strong>${esc(player.name)}</strong><span class="${result===true?'duel-result-correct':''}">${result===null?'Zeit abgelaufen':result?'✓ Richtig · +1':'Falsch'}</span></li>`;
+    }).join('')}</ul>
+  </section>`;
+}
+
+function duelFinale(game, rival) {
+  const winner=game.players.find(player=>player.id===game.winner);
+  const timeDecided=winner&&game.players[0].correct===game.players[1].correct;
+  return `<section class="duel-finale ${winner?'duel-finale-won':''}" aria-labelledby="duel-finale-title">
+    ${winner?'<span class="duel-trophy" aria-hidden="true">🏆</span>':''}
+    <h3 id="duel-finale-title">${winner?`${esc(winner.name)} gewinnt!`:'Unentschieden'}</h3>
+    ${timeDecided?'<p>Gleiche Punktzahl. Die schnellere Antwortzeit entscheidet.</p>':''}
+    ${duelScoreboard(game,true)}
+    <button class="primary" data-action="rematch" data-id="${esc(rival.id)}" data-topic="${esc(JSON.stringify(game.topicIds??[game.topicId]))}">Revanche anfragen</button>
+  </section>`;
+}
+
 function duelDetails(game) {
   const [challenger, opponent] = game.players;
   const received = opponent.id === sessionUser.id;
@@ -100,9 +147,8 @@ function duelDetails(game) {
     detail = `<h3>Frage ${game.round}/${game.total} · ${esc(question.title)}</h3>
       <div class="question-prompt">${questionPrompt(question.text, question.language, question.html)}</div>`;
     if (game.solution) {
-      detail += `<div class="feedback" role="status"><div><strong>Lösung</strong> ${question.format==='calculation'?calculationSolution(game.solution.answer):question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</div>
-        <div class="formatted-text">${formattedChapterText(game.solution,'explanation')}</div><ul>${game.players.map((player, index) =>
-          `<li>${esc(player.name)} · ${game.solution.results[index] === null ? 'Zeit abgelaufen' : game.solution.results[index] ? 'Richtig' : 'Falsch'}</li>`).join('')}</ul></div>`;
+      detail += duelRoundFeedback(game)+`<div class="feedback" role="status"><div><strong>Lösung</strong> ${question.format==='calculation'?calculationSolution(game.solution.answer):question.format==='image'?answerImageMarkup(game.solution.answer):`<code>${esc(game.solution.answer)}</code>`}</div>
+        <div class="formatted-text">${formattedChapterText(game.solution,'explanation')}</div></div>`;
     } else if (game.answered) {
       detail += '<p role="status">Antwort gespeichert. Die Auflösung erscheint, sobald beide geantwortet haben oder die Zeit abläuft.</p>';
     } else {
@@ -111,13 +157,14 @@ function duelDetails(game) {
     }
   } else if (game.status === 'finished') {
     const rival = received ? challenger : opponent;
-    detail = `<h3>${duelWinner(game)}</h3><ul>${duelScores(game)}</ul>
-      <button class="primary" data-action="rematch" data-id="${esc(rival.id)}" data-topic="${esc(JSON.stringify(game.topicIds??[game.topicId]))}">Revanche anfragen</button>`;
+    detail = duelFinale(game,rival);
   }
   return `<article class="admin-card glass duel-game">
     <button class="secondary" data-action="back">← Meine Duelle</button>
     <div class="duel-row"><h2>${esc(game.title)}</h2><strong>${duelStatus[game.status]}</strong></div>
-    <p>${esc(challenger.name)} · ${esc(opponent.name)}</p>
+    ${game.question?`<div class="duel-progress"><label for="duel-round-progress">Runde ${game.round} von ${game.total}</label>
+       <progress id="duel-round-progress" value="${game.round}" max="${game.total}"></progress></div>${duelScoreboard(game)}`
+      : game.status==='finished'?'':`<p>${esc(challenger.name)} · ${esc(opponent.name)}</p>`}
     ${game.deadline && game.status !== 'pending' ? `<p class="duel-clock">Noch <strong data-deadline="${game.deadline}"></strong> s</p>` : ''}
     ${game.reason ? `<p>${esc(game.reason)}</p>` : ''}${detail}
   </article>`;
