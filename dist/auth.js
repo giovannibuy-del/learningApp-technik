@@ -1,6 +1,6 @@
 const loginMode=window.__LUMIO_SERVER__?.loginMode;
+const role=sessionUser?.role;
 if(serverMode){
-const role=sessionUser.role;
 document.querySelector('.save-status').innerHTML='<i></i> Mit Server verbunden';
 document.querySelector('.profile strong').textContent=sessionUser.name;
 document.querySelector('.profile small').textContent=role==='admin'?'Administrator':role==='teacher'?'Klassenlehrer':'Benutzer';
