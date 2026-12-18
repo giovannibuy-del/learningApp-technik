@@ -1,0 +1,180 @@
+(() => {
+  if (!serverMode) return;
+
+  const categories = {
+    content: 'Lerninhalt oder Aufgabe', milo: 'Milo',
+    layout: 'Seitenlayout', general: 'Allgemeine Verbesserung'
+  };
+  const isAdmin = sessionUser.role === 'admin';
+  const hasInbox = isAdmin || sessionUser.role === 'teacher';
+  const help = document.querySelector('#help');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = help.className;
+  button.textContent = '✉';
+  button.setAttribute('aria-label', 'Rückmeldung');
+  button.title = 'Rückmeldung';
+  help.before(button);
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'feedback-dialog';
+  dialog.setAttribute('aria-labelledby', 'feedback-title');
+  dialog.innerHTML = `
+    <header class="duel-row">
+      <h2 id="feedback-title">Rückmeldung</h2>
+      <button type="button" class="secondary" data-feedback-close>Schliessen</button>
+    </header>
+    ${hasInbox ? `<div class="lesson-actions">
+      <button type="button" class="secondary" data-feedback-view="compose">Meldung schreiben</button>
+      <button type="button" class="secondary" data-feedback-view="inbox">Postfach</button>
+    </div>` : ''}
+    <form>
+      <label for="feedback-category">Worum geht es?</label>
+      <select id="feedback-category" name="category">
+        ${Object.entries(categories).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}
+      </select>
+      <fieldset data-feedback-content>
+        <legend>Lerninhalt auswählen</legend>
+        <label for="feedback-topic">Lernpfad</label>
+        <select id="feedback-topic" name="topicId" required></select>
+        <label for="feedback-chapter">Aufgabe</label>
+        <select id="feedback-chapter" name="chapter"></select>
+        ${isAdmin ? '<label for="feedback-group">Empfängerklasse</label><select id="feedback-group" name="groupId" required></select>' : ''}
+      </fieldset>
+      <p data-feedback-destination></p>
+      <label for="feedback-comment">Kommentar</label>
+      <textarea id="feedback-comment" name="comment" rows="4" maxlength="3000" required></textarea>
+      <button type="submit" class="primary">Meldung senden</button>
+      <p role="status" data-feedback-status></p>
+    </form>
+    ${hasInbox ? '<section data-feedback-inbox hidden aria-label="Postfach"></section>' : ''}
+  `;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector('form');
+  const content = form.querySelector('[data-feedback-content]');
+  const topic = form.elements.namedItem('topicId');
+  const chapter = form.elements.namedItem('chapter');
+  const group = form.elements.namedItem('groupId');
+  const category = form.elements.namedItem('category');
+  const comment = form.elements.namedItem('comment');
+  const send = form.querySelector('[type=submit]');
+  const output = form.querySelector('[data-feedback-status]');
+  const inbox = dialog.querySelector('[data-feedback-inbox]');
+  let assignments = [];
+  let inboxRequest = 0;
+  let sending = false;
+  let composeRequest = 0;
+
+  function refreshContent() {
+    const current = state.topics.find(item => item.id === topic.value);
+    chapter.replaceChildren(new Option('Ganzer Lernpfad', ''));
+    current?.course.chapters.forEach((item, index) => chapter.add(new Option(item.title, String(index))));
+    if (group) {
+      group.replaceChildren(new Option('Klasse wählen', ''));
+      for (const item of assignments.filter(item => item.topicId === topic.value)) group.add(new Option(item.name, item.id));
+      if (group.options.length === 2) group.selectedIndex = 1;
+    }
+  }
+
+  function refreshCategory() {
+    const isContent = category.value === 'content';
+    content.hidden = content.disabled = !isContent;
+    form.querySelector('[data-feedback-destination]').textContent = isContent
+      ? 'Empfänger: Klassenlehrer der zugehörigen Klasse.' : 'Empfänger: Administration.';
+    send.disabled = sending || (isContent && (!topic.value || (isAdmin ? !group.value : !sessionUser.group_id)));
+  }
+
+  topic.onchange = () => { refreshContent(); refreshCategory(); };
+  if (group) group.onchange = refreshCategory;
+  category.onchange = refreshCategory;
+  dialog.querySelector('[data-feedback-close]').onclick = () => dialog.close();
+
+  function showPanel(panel) {
+    form.hidden = panel !== 'compose';
+    if (inbox) inbox.hidden = panel !== 'inbox';
+    dialog.querySelectorAll('[data-feedback-view]').forEach(control => {
+      control.setAttribute('aria-pressed', String(control.dataset.feedbackView === panel));
+    });
+    if (panel === 'compose') inboxRequest++;
+  }
+
+  button.onclick = async () => {
+    const request = ++composeRequest;
+    showPanel('compose');
+    output.textContent = '';
+    topic.replaceChildren(new Option('Lernpfad wählen', ''));
+    for (const item of state.topics) if (item.id) topic.add(new Option(item.course.title, item.id));
+    const selected = state.topics[state.activeTopic];
+    topic.value = selected?.id || '';
+    category.value = topic.value && (isAdmin || sessionUser.group_id) ? 'content' : 'general';
+    refreshContent();
+    if (view === 'course' && topic.value) chapter.value = String(state.current);
+    refreshCategory();
+    dialog.showModal();
+    if (!isAdmin) return;
+    try {
+      const result = await api('/api/feedback/options','GET',undefined,false);
+      if (request !== composeRequest || !dialog.open) return;
+      assignments = result.assignments;
+      const selectedChapter = chapter.value;
+      refreshContent();
+      chapter.value = selectedChapter;
+      refreshCategory();
+    } catch (error) {
+      if (request === composeRequest) output.textContent = 'Klassen konnten nicht geladen werden. ' + error.message;
+    }
+  };
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (send.disabled) return;
+    sending = send.disabled = true;
+    output.textContent = '';
+    const payload = {category:category.value,comment:comment.value};
+    if (category.value === 'content') {
+      payload.topicId = topic.value;
+      payload.chapter = chapter.value === '' ? null : Number(chapter.value);
+      if (group) payload.groupId = group.value;
+    }
+    try {
+      await api('/api/feedback','POST',payload,false);
+      comment.value = '';
+      output.textContent = 'Meldung gesendet.';
+    } catch (error) {
+      output.textContent = error.message;
+    } finally {
+      sending = false;
+      refreshCategory();
+    }
+  };
+
+  async function openInbox(page=0) {
+    showPanel('inbox');
+    const request = ++inboxRequest;
+    inbox.innerHTML = '<p role="status">Postfach wird geladen …</p>';
+    try {
+      const data = await api('/api/feedback/inbox?page='+page,'GET',undefined,false);
+      if (request !== inboxRequest || !dialog.open) return;
+      inbox.innerHTML = `<h3>Postfach</h3>
+        ${data.messages.length ? data.messages.map(message => `
+          <article class="glass feedback-message">
+            <h4>${esc(categories[message.category])}</h4>
+            ${message.topicTitle ? `<p><strong>${esc(message.topicTitle)}${message.chapterTitle ? ' · '+esc(message.chapterTitle) : ''}</strong></p>` : ''}
+            <p class="feedback-message-meta">${esc(message.sender||'Gelöschtes Konto')}${message.className ? ' · '+esc(message.className) : ''}
+              · ${new Date(message.sentAt).toLocaleString('de-CH')}</p>
+            <p class="feedback-message-comment">${esc(message.comment)}</p>
+          </article>`).join('') : '<p>Keine Meldungen vorhanden.</p>'}
+        <div class="lesson-actions">
+          ${page>0 ? '<button type="button" class="secondary" data-inbox-page="previous">Neuere Meldungen</button>' : ''}
+          ${data.more ? '<button type="button" class="secondary" data-inbox-page="next">Ältere Meldungen</button>' : ''}
+        </div>`;
+      inbox.querySelector('[data-inbox-page=previous]')?.addEventListener('click',()=>openInbox(page-1));
+      inbox.querySelector('[data-inbox-page=next]')?.addEventListener('click',()=>openInbox(page+1));
+    } catch (error) {
+      if (request === inboxRequest) inbox.textContent = error.message;
+    }
+  }
+
+  dialog.querySelector('[data-feedback-view=compose]')?.addEventListener('click',()=>showPanel('compose'));
+  dialog.querySelector('[data-feedback-view=inbox]')?.addEventListener('click',()=>openInbox());
+})();

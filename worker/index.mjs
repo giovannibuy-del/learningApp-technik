@@ -218,6 +218,54 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  const db=env.DB,isAdmin=user.role==='admin',isTeacher=user.role==='teacher';const requireAdmin=()=>{if(!isAdmin)fail(403,'Nur für Admins verfügbar.')};
  if(!['GET','HEAD'].includes(request.method)){if(request.headers.get('Origin')!==url.origin)fail(403,'Ungültiger Ursprung.');if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'JSON erforderlich.');if(Number(request.headers.get('Content-Length')||0)>8000000)fail(413,'Die Daten sind zu gross.')}
  let body;const input=async()=>{if(body!==undefined)return body;const raw=await request.text();if(raw.length>8000000)fail(413,'Die Daten sind zu gross.');try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'Ungültige Daten.')}catch{fail(400,'Ungültige Daten.')}return body};
+ if(url.pathname==='/api/feedback/options'&&request.method==='GET'){
+   requireAdmin();
+   const assignments=await db.prepare(`
+     SELECT a.topic_id AS topicId,g.id,g.name
+     FROM topic_assignments a JOIN learning_groups g ON g.id=a.group_id ORDER BY g.name,g.id
+   `).all();
+   return json({assignments:assignments.results});
+ }
+ if(url.pathname==='/api/feedback'&&request.method==='POST'){
+   const b=await input();
+   if(!['content','milo','layout','general'].includes(b.category)||!text(b.comment,3000)){
+     fail(400,'Wähle ein Thema und schreibe einen Kommentar mit höchstens 3000 Zeichen.');
+   }
+   let groupId=null,topicTitle=null,chapterTitle=null;
+   if(b.category==='content'){
+     groupId=isAdmin?b.groupId:user.group_id;
+     if(!text(groupId)||!text(b.topicId)||!await db.prepare(
+       'SELECT 1 FROM topic_assignments WHERE group_id=? AND topic_id=?'
+     ).bind(groupId,b.topicId).first())fail(403,'Dieser Lernpfad ist für die ausgewählte Klasse nicht freigegeben.');
+     const {data}=await dataset(db);
+     const course=data.topics.find(topic=>topic.id===b.topicId)?.course;
+     if(!course)fail(404,'Dieser Lernpfad wurde nicht gefunden.');
+     if(b.chapter!==null&&(!Number.isInteger(b.chapter)||!course.chapters[b.chapter])){
+       fail(400,'Wähle eine gültige Aufgabe oder den ganzen Lernpfad.');
+     }
+     topicTitle=course.title;
+     chapterTitle=b.chapter===null?null:course.chapters[b.chapter].title;
+   }
+   await db.prepare(`
+     INSERT INTO feedback_messages(id,sender_id,group_id,category,topic_title,chapter_title,comment,sent_at)
+     VALUES(?,?,?,?,?,?,?,?)
+   `).bind(uuid(),user.id,groupId,b.category,topicTitle,chapterTitle,b.comment.trim(),Date.now()).run();
+   return json({ok:true},201);
+ }
+ if(url.pathname==='/api/feedback/inbox'&&request.method==='GET'){
+   if(!isAdmin&&!isTeacher)fail(403,'Das Postfach ist für Lehrpersonen und Admins verfügbar.');
+   const page=Math.max(0,Math.min(100000,Number.parseInt(url.searchParams.get('page'),10)||0));
+   const rows=await db.prepare(`
+     SELECT f.id,f.category,f.topic_title AS topicTitle,f.chapter_title AS chapterTitle,
+       f.comment,f.sent_at AS sentAt,m.name AS sender,g.name AS className
+     FROM feedback_messages f
+     LEFT JOIN members m ON m.id=f.sender_id
+     LEFT JOIN learning_groups g ON g.id=f.group_id
+     WHERE (f.category<>'content' AND ?=1) OR (f.category='content' AND f.group_id=? AND ?=1)
+     ORDER BY f.sent_at DESC,f.id DESC LIMIT 26 OFFSET ?
+   `).bind(Number(isAdmin),user.group_id||'',Number(isTeacher),page*25).all();
+   return json({messages:rows.results.slice(0,25),more:rows.results.length>25});
+ }
  const chatEnabled=async()=>{
    if(isAdmin||!user.group_id)return false;
    const {data}=await dataset(db);
