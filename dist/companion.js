@@ -72,7 +72,6 @@ function syncMiloTask(){
  const lesson=view==='course'&&state.topics?.length!==0?`${state.activeTopic}:${state.current}`:null;
  if(lesson!==null&&lesson!==lastMiloTask){
    miloAnimationIndex=(miloAnimationIndex+1+Math.floor(Math.random()*(miloAnimations.length-1)))%miloAnimations.length;
-   quipIndex++;
    paintCompanion();
  }
  lastMiloTask=lesson;
@@ -96,10 +95,9 @@ function openMiloHint(){
  hint.querySelector('summary').focus({preventScroll:true});
  hint.scrollIntoView({block:'nearest'});
 }
-let quipIndex=0;
 let tipIndex=0,tipTimer,tipExpanded=!miloIsResistor;
 const companion=document.createElement('aside');companion.className='companion';companion.setAttribute('aria-label','Milo, dein Lernbegleiter');document.body.appendChild(companion);
-function paintCompanion(){const tips=state.companion.tips;const activity=miloAnimations[miloAnimationIndex];const quips=miloIsResistor?activityQuips(activity):[];const quip=quips?.[quipIndex%(quips.length||1)];tipIndex=tipIndex%tips.length;const quiz=quizMiloTask!==null;
+function paintCompanion(){const tips=state.companion.tips;const activity=miloAnimations[miloAnimationIndex];tipIndex=tipIndex%tips.length;const quiz=quizMiloTask!==null;
 const settings=view==='settings'&&typeof previewMilo==='string'?{...state.settings,milo:previewMilo}:state.settings;
 const useNeutral=settings?.milo==='neutral'||miloMotion?.matches;
 const custom=settings?.milo==='custom'?settings.images[quizMiloMood]:null;
@@ -120,7 +118,7 @@ const artMarkup=miloIsResistor
  : `<span class="cat-shadow"></span><img class="milo-animation" src="${artSource}" alt="${moon?'Mond-Milo':activity.label}"
     width="160" height="160" onerror="this.onerror=null;this.src='${fallback}'">`;
 
-const markup=`<section id="milo-tip" class="tip-bubble glass" ${tipExpanded?'':'hidden'}><div class="tip-heading"><span><i></i> ${miloIsResistor?'MILOS LERNTIPP':'MILOS NATUR- & LERNTIPP'}</span><button class="bubble-close" aria-label="Tipp einklappen" onclick="toggleTip(false)">×</button></div><p>${esc(tips[tipIndex])}</p>${!quiz&&quip?`<p class="milo-quip">«${esc(quip)}»</p>`: ''}<div class="tip-controls"><span>${tipIndex+1} / ${tips.length}</span><button onclick="nextTip(true)" aria-label="Nächsten Tipp anzeigen">Nächster Tipp <span>→</span></button></div></section>${hasHint?'<button type="button" class="secondary milo-hint-button" onclick="openMiloHint()">↗ Lernhinweis</button>':''}<button class="cat-button" aria-label="${tipExpanded?'Milos Tipp einklappen':'Milos Tipps anzeigen'}" aria-expanded="${tipExpanded}" aria-controls="milo-tip" ${miloIsResistor?'aria-describedby="milo-activity"':''} onclick="toggleTip(!tipExpanded)">${artMarkup}<span class="cat-name">Milo <span>${miloIsResistor?'· '+quizLabel:'✧'}</span></span></button>`;
+const markup=`<section id="milo-tip" class="tip-bubble glass" ${tipExpanded?'':'hidden'}><div class="tip-heading"><span><i></i> ${miloIsResistor?'MILOS LERNTIPP':'MILOS NATUR- & LERNTIPP'}</span><button class="bubble-close" aria-label="Tipp einklappen" onclick="toggleTip(false)">×</button></div><p>${esc(tips[tipIndex])}</p><div class="tip-controls"><span>${tipIndex+1} / ${tips.length}</span><button onclick="nextTip(true)" aria-label="Nächsten Tipp anzeigen">Nächster Tipp <span>→</span></button></div></section>${hasHint?'<button type="button" class="secondary milo-hint-button" onclick="openMiloHint()">↗ Lernhinweis</button>':''}<button class="cat-button" aria-label="${tipExpanded?'Milos Tipp einklappen':'Milos Tipps anzeigen'}" aria-expanded="${tipExpanded}" aria-controls="milo-tip" ${miloIsResistor?'aria-describedby="milo-activity"':''} onclick="toggleTip(!tipExpanded)">${artMarkup}<span class="cat-name">Milo <span>${miloIsResistor?'· '+quizLabel:'✧'}</span></span></button>`;
 // Updating the tip must leave the existing GIF element and its playback intact.
 const currentImage=typeof companion.querySelector==='function'?companion.querySelector('.milo-animation'):null;
 if(currentImage?.getAttribute('src')===artSource &&
@@ -133,16 +131,12 @@ if(currentImage?.getAttribute('src')===artSource &&
  return;
 }
 companion.innerHTML=markup}
-function nextTip(manual=false){quipIndex++;tipIndex=(tipIndex+1)%state.companion.tips.length;paintCompanion();if(manual)restartTipTimer()}
+function nextTip(manual=false){tipIndex=(tipIndex+1)%state.companion.tips.length;paintCompanion();if(manual)restartTipTimer()}
 function toggleTip(show){tipExpanded=show;paintCompanion();restartTipTimer()}
 function restartTipTimer(){clearInterval(tipTimer);if(!document.hidden&&tipExpanded&&(state.companion.tips.length>1||miloIsResistor))tipTimer=setInterval(()=>nextTip(),state.companion.interval*1000)}
 function refreshCompanion(){tipIndex=0;paintCompanion();restartTipTimer()}
 document.addEventListener('visibilitychange',restartTipTimer);
 if(miloMotion&&typeof miloMotion.addEventListener==='function')miloMotion.addEventListener('change',()=>paintCompanion());
-function activityQuips(activity) {
- return state.companion.quips?.[activity.id] ?? activity.quips;
-}
-
 function miloRow(value, label) {
  return `<div class="milo-text-row"><input type="text" maxlength="240" required value="${esc(value)}"
    aria-label="${esc(label)}"><button class="secondary" type="button" data-delete-milo
@@ -168,12 +162,6 @@ function mountTechnicalMiloEditor(host) {
        ${miloList('tips','Tipp',state.companion.tips)}
        <label for="tips-interval">Anzeigedauer pro Tipp in Sekunden</label>
        <input id="tips-interval" type="number" min="10" max="120" step="1" value="${state.companion.interval}" required>
-     </fieldset>
-     <fieldset>
-       <legend>Nerdige Sprüche</legend>
-       <p>Wähle eine Aktivität. Du kannst die vorhandenen Sprüche direkt ändern oder löschen.</p>
-       ${miloAnimations.map(activity=>`<details><summary>${activity.title}</summary>
-         ${miloList(activity.id,'Spruch',activityQuips(activity))}</details>`).join('')}
      </fieldset>
      <button class="primary" type="submit">Milos Inhalte speichern</button>
    </form>`;
@@ -204,24 +192,20 @@ function mountTechnicalMiloEditor(host) {
    }
    updateButtons(list);
  };
- form.addEventListener('invalid',event=>{
-   const activity=event.target.closest('details');
-   if(activity)activity.open=true;
- },true);
  form.onsubmit=async event=>{
    event.preventDefault();
    const fields=Object.fromEntries(lists.map(list=>[list.dataset.miloList,
      [...rows(list).querySelectorAll('input')].map(input=>input.value.trim())]));
-   const {tips,...quips}=fields;
+   const {tips}=fields;
    const interval=Number(form.querySelector('#tips-interval').value);
-   if(!tips.length||Object.values(fields).some(lines=>lines.some(line=>!line))) {
+   if(!tips.length||tips.some(line=>!line)) {
      return toast('Bitte leere Zeilen löschen oder mit Text füllen.');
    }
    const button=form.querySelector('button[type=submit]');
    if(button.disabled)return;
    button.disabled=true;
    const old=state.companion;
-   state.companion={tips,quips,interval};
+   state.companion={tips,interval};
    try{
      await save();
      if(!storageOK)state.companion=old;

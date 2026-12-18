@@ -915,7 +915,7 @@ function admin() {
        <p>Der Export enthält die Lerninhalte und Videoreferenzen. Hochgeladene Videodateien liegen separat auf dem Raspberry Pi.</p>
      </details>`}
      ${typeof learningGames!=='undefined'?adminPanel('game','<p>Wähle ein Spiel für den Abschluss dieses Lernpfads und prüfe es mit dem Teststart.</p>'+learningGames.editor(state.course)):''}
-     ${technicalEdition&&!classTeacher()?adminPanel('milo','<p>Bearbeite Milos Sprüche für richtige und falsche Antworten sowie seine neutralen Hinweise.</p><div id="admin-milo"></div>'):''}
+     ${technicalEdition&&!classTeacher()?adminPanel('milo','<p>Bearbeite Milos Lerntipps und stelle ein, wie lange ein Tipp angezeigt wird.</p><div id="admin-milo"></div>'):''}
    </section>
  </div>`;
 }
