@@ -509,9 +509,9 @@ main > header .header-actions { flex: 0 0 auto; }
 .question-hint .lesson-body { margin-top: 7px; }
 
 @media (min-width: 761px) {
+  .sidebar {overflow-y:auto}
   body[data-learning-footer="true"] .sidebar {
     height: calc(100vh - 32px - var(--path-footer-height) - env(safe-area-inset-bottom));
-    overflow: auto;
   }
 }
 
@@ -1182,4 +1182,56 @@ dialog input[readonly] {
   @supports not selector(::-webkit-scrollbar) {
     * {scrollbar-width:thin;scrollbar-color:var(--scroll-grip) transparent}
   }
+}
+
+:root[data-site-theme="liquid-earth"] {
+  --ink:#f3f8ff;
+  --muted:#cad9ed;
+  --accent:#a9e5ff;
+  --purple:var(--accent);
+  --accent-soft:#173855;
+  --amber:#ffd5a3;
+  --line:#b8d9ff49;
+  --glass:#13283edb;
+  --surface:#16304be6;
+  --navy:#081524;
+  --board:#08162a;
+  --glass-edge:#e0efff72;
+  --glass-tint:#10263eb0;
+  --glass-reflection:linear-gradient(156deg,#eff7ff36 0%,#b9dafb09 35%,transparent 65%,#74c8ff19);
+  --glass-shadow:inset 0 1px 0 #fff7,inset 0 -1px 0 #abd9ff33,0 14px 42px #030d2266;
+}
+[data-site-theme="liquid-earth"] body::before {
+  background:linear-gradient(120deg,#0713284d,#06122c33 50%,#08132a60),
+    var(--liquid-earth-image,url('/assets/liquid-earth.webp')) center / cover no-repeat;
+}
+[data-site-theme="liquid-earth"] :is(main,.hero) {
+  background:var(--glass-reflection),var(--glass-tint);
+  border-color:var(--glass-edge);
+  box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:blur(18px) saturate(142%);
+  backdrop-filter:blur(18px) saturate(142%);
+}
+[data-site-theme="liquid-earth"] .sidebar .nav.active {
+  border-color:#d0edff78;
+  background:linear-gradient(145deg,#d3eeff36,#438cc229);
+  box-shadow:inset 0 1px 0 #e7f8ff55;
+}
+[data-site-theme="liquid-earth"] .primary {
+  background:linear-gradient(145deg,#f2fbff,#9ddcff);
+  color:#092942;
+  box-shadow:inset 0 1px 0 #fff,0 4px 14px #071a3880;
+}
+.group-preview[data-preview-theme="liquid-earth"] {
+  --sample-bg:linear-gradient(100deg,#102238ed,#152f5080),
+    var(--liquid-earth-image,url('/assets/liquid-earth.webp')) center / cover;
+  --sample-accent:#a9e5ff;
+  --sample-button-ink:#092942;
+}
+.liquid-background-form {margin-top:14px}
+.liquid-background-form input[type=file] {width:100%}
+[data-background-status]:empty {display:none}
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-site-theme="liquid-earth"] {--glass-tint:#13283e}
+  [data-site-theme="liquid-earth"] :is(main,.hero) {-webkit-backdrop-filter:none;backdrop-filter:none}
 }

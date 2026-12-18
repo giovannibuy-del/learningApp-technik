@@ -69,7 +69,7 @@ function normalizeOverview(overview){
    : [...defaultOverviewSlots];
  return {slots,hero:normalizeOverviewHero(overview?.hero),timerMinutes:Number.isInteger(overview?.timerMinutes)&&overview.timerMinutes>=1&&overview.timerMinutes<=120?overview.timerMinutes:5};
 }
-const appearanceThemes=['glass','graphite','midnight','nature','tron','orbit','scope'];
+const appearanceThemes=['glass','graphite','midnight','nature','tron','orbit','scope','liquid-earth'];
 const appearanceMilos=['animated','neutral','custom','cat'];
 function normalizeSiteSettings(settings){
  const groups=settings?.groupAppearance;
@@ -81,6 +81,7 @@ function normalizeSiteSettings(settings){
  }));
  return {
    overview:normalizeOverview(settings?.overview),
+   liquidBackground:typeof settings?.liquidBackground==='string'&&/^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(settings.liquidBackground)?settings.liquidBackground:null,
    groupAppearance,
    theme:appearanceThemes.includes(settings?.theme)?settings.theme:'glass',
    milo:appearanceMilos.includes(settings?.milo)?settings.milo:'animated',
@@ -1179,7 +1180,11 @@ function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab)
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
 function render(){
 if(widgetTicker!==undefined){clearInterval(widgetTicker);widgetTicker=undefined;}
-if(technicalEdition)document.documentElement.dataset.siteTheme=state.settings.theme;
+if(technicalEdition){
+ document.documentElement.dataset.siteTheme=state.settings.theme;
+ const background=state.settings.liquidBackground;
+ document.documentElement.style?.setProperty('--liquid-earth-image',background?`url("/api/media/${background}")`:'');
+}
 renderLearningFooter();
 if(view==='overview-editor'&&typeof renderOverviewEditor==='function'){renderOverviewEditor();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='settings'&&typeof renderSiteSettings==='function'){renderSiteSettings();if(typeof syncMiloTask==='function')syncMiloTask();return}

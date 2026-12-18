@@ -102,7 +102,7 @@ async function submitServerQuiz(answer,skip=false,restart=false){
  }catch(error){toast(error.message)}
  finally{document.body.dataset.saving='false'}
 }
-const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht',nature:'Lumio Natur · Original',tron:'Tron · Neonraster',orbit:'Orbit · Weltraum',scope:'Phosphor · Oszilloskop'};
+const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht',nature:'Lumio Natur · Original',tron:'Tron · Neonraster',orbit:'Orbit · Weltraum',scope:'Phosphor · Oszilloskop','liquid-earth':'Liquid Glass · Erde aus dem Orbit'};
 const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
 let previewMilo;
 
@@ -137,11 +137,28 @@ function renderSiteSettings(){
      </div>
      <button type="button" class="secondary" id="layout-preview-reset">Vorschau zurücksetzen</button>
    </section>
-   <section aria-label="Vorschau der Startkarte" id="layout-preview-sample"></section>`;
+   <section aria-label="Vorschau der Startkarte" id="layout-preview-sample"></section>
+   <form id="liquid-background-form" class="admin-card glass liquid-background-form" hidden>
+     <h3>Hintergrund für Liquid Glass</h3>
+     <p>Dieses Bild gilt für alle Gruppen, die «Liquid Glass · Erde aus dem Orbit» verwenden.</p>
+     <label for="liquid-background-file">Bild hochladen (PNG oder JPG, bis 5 MB)</label>
+     <input id="liquid-background-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required>
+     <div class="lesson-actions">
+       <button class="primary" type="submit">Hintergrund speichern</button>
+       <button class="secondary" type="button" data-reset-background>Standardbild verwenden</button>
+     </div>
+     <p role="status" data-background-status></p>
+   </form>`;
  const theme=root.querySelector('#site-theme');
  const milo=root.querySelector('#site-milo');
  const sample=root.querySelector('#layout-preview-sample');
+ const backgroundForm=root.querySelector('#liquid-background-form');
+ const file=backgroundForm.querySelector('input');
+ const reset=backgroundForm.querySelector('[data-reset-background]');
+ const status=backgroundForm.querySelector('[data-background-status]');
  function showPreview(){
+   backgroundForm.hidden=theme.value!=='liquid-earth';
+   reset.disabled=!state.settings.liquidBackground;
    document.documentElement.dataset.siteTheme=theme.value;
    previewMilo=milo.value;
    sample.innerHTML=state.topics.length?overviewHeroMarkup(theme.value==='nature',true):`
@@ -151,6 +168,29 @@ function renderSiteSettings(){
      </div></section>`;
    if(typeof paintCompanion==='function')paintCompanion();
  }
+ async function saveBackground(useDefault){
+   const submit=backgroundForm.querySelector('button[type=submit]');
+   if(submit.disabled)return;
+   submit.disabled=reset.disabled=true;
+   const selected=file.files[0];
+   status.textContent=useDefault?'Standardbild wird wiederhergestellt …':'Hintergrundbild wird hochgeladen …';
+   const operation=saveQueue.then(async()=>{
+     try{
+       const image=useDefault?null:await uploadSiteImage(selected,true);
+       applyGroupSettings(await api('/api/settings/liquid-background','PUT',{image},false));
+       document.documentElement.style.setProperty('--liquid-earth-image',image?`url("/api/media/${image}")`:'');
+       file.value='';
+       status.textContent=useDefault?'Standardbild wiederhergestellt.':'Hintergrund gespeichert.';
+     }catch(error){status.textContent=error.message;}
+     finally{
+       submit.disabled=false;
+       reset.disabled=!state.settings.liquidBackground;
+     }
+   });
+   saveQueue=operation;
+ }
+ backgroundForm.onsubmit=event=>{event.preventDefault();if(file.files.length)saveBackground(false);};
+ reset.onclick=()=>saveBackground(true);
  theme.onchange=milo.onchange=showPreview;
  root.querySelector('#layout-preview-reset').onclick=()=>{
    theme.value=settings.theme;
