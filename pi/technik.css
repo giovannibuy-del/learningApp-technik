@@ -1168,6 +1168,7 @@ dialog input[readonly] {
   @supports selector(::-webkit-scrollbar) {
     ::-webkit-scrollbar {width:10px;height:10px}
     ::-webkit-scrollbar-track,::-webkit-scrollbar-corner {background:transparent}
+    .sidebar::-webkit-scrollbar-track {margin-block:14px}
     ::-webkit-scrollbar-thumb {
       border:2px solid transparent;
       border-radius:999px;
