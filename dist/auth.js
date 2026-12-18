@@ -138,11 +138,11 @@ function renderSiteSettings(){
      <button type="button" class="secondary" id="layout-preview-reset">Vorschau zurücksetzen</button>
    </section>
    <section aria-label="Vorschau der Startkarte" id="layout-preview-sample"></section>
-   <form id="liquid-background-form" class="admin-card glass liquid-background-form" hidden>
-     <h3>Hintergrund für Liquid Glass</h3>
-     <p>Dieses Bild gilt für alle Gruppen, die «Liquid Glass · Erde aus dem Orbit» verwenden.</p>
-     <label for="liquid-background-file">Bild hochladen (PNG oder JPG, bis 5 MB)</label>
-     <input id="liquid-background-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required>
+   <form id="theme-background-form" class="admin-card glass theme-background-form">
+     <h3>Hintergrundbild</h3>
+     <p data-background-theme></p>
+     <label for="theme-background-file">Bild hochladen (PNG oder JPG, bis 5 MB)</label>
+     <input id="theme-background-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required>
      <div class="lesson-actions">
        <button class="primary" type="submit">Hintergrund speichern</button>
        <button class="secondary" type="button" data-reset-background>Standardbild verwenden</button>
@@ -152,13 +152,15 @@ function renderSiteSettings(){
  const theme=root.querySelector('#site-theme');
  const milo=root.querySelector('#site-milo');
  const sample=root.querySelector('#layout-preview-sample');
- const backgroundForm=root.querySelector('#liquid-background-form');
+ const backgroundForm=root.querySelector('#theme-background-form');
  const file=backgroundForm.querySelector('input');
  const reset=backgroundForm.querySelector('[data-reset-background]');
  const status=backgroundForm.querySelector('[data-background-status]');
  function showPreview(){
-   backgroundForm.hidden=theme.value!=='liquid-earth';
-   reset.disabled=!state.settings.liquidBackground;
+   backgroundForm.querySelector('[data-background-theme]').textContent=
+     'Das Bild gilt für alle Gruppen mit dem Theme «'+siteThemes[theme.value]+'».';
+   reset.disabled=backgroundForm.querySelector('[type=submit]').disabled||!state.settings.themeBackgrounds[theme.value];
+   applyThemeBackground(theme.value);
    document.documentElement.dataset.siteTheme=theme.value;
    previewMilo=milo.value;
    sample.innerHTML=state.topics.length?overviewHeroMarkup(theme.value==='nature',true):`
@@ -172,19 +174,19 @@ function renderSiteSettings(){
    const submit=backgroundForm.querySelector('button[type=submit]');
    if(submit.disabled)return;
    submit.disabled=reset.disabled=true;
-   const selected=file.files[0];
+   const selected=file.files[0],selectedTheme=theme.value;
    status.textContent=useDefault?'Standardbild wird wiederhergestellt …':'Hintergrundbild wird hochgeladen …';
    const operation=saveQueue.then(async()=>{
      try{
        const image=useDefault?null:await uploadSiteImage(selected,true);
-       applyGroupSettings(await api('/api/settings/liquid-background','PUT',{image},false));
-       document.documentElement.style.setProperty('--liquid-earth-image',image?`url("/api/media/${image}")`:'');
+       applyGroupSettings(await api('/api/settings/theme-background','PUT',{theme:selectedTheme,image},false));
+       applyThemeBackground(view==='settings'&&theme.isConnected?theme.value:state.settings.theme);
        file.value='';
-       status.textContent=useDefault?'Standardbild wiederhergestellt.':'Hintergrund gespeichert.';
+       status.textContent=(useDefault?'Standardbild wiederhergestellt für «':'Hintergrund gespeichert für «')+siteThemes[selectedTheme]+'».';
      }catch(error){status.textContent=error.message;}
      finally{
        submit.disabled=false;
-       reset.disabled=!state.settings.liquidBackground;
+       reset.disabled=!state.settings.themeBackgrounds[theme.value];
      }
    });
    saveQueue=operation;
@@ -561,6 +563,7 @@ function mountGroupAppearanceEditor(){
    const source=miloId==='cat'?'/assets/milo/schnurren.'+(reducedMotion.matches?'png':'gif'):
      custom&&(!reducedMotion.matches||custom.endsWith('.png'))?'/api/media/'+custom:fallback;
    preview.dataset.previewTheme=themeId;
+   applyThemeBackground(themeId,preview);
    preview.querySelector('#group-preview-theme').textContent=siteThemes[themeId];
    preview.querySelector('#group-preview-milo').textContent=miloStyles[miloId];
    if(image.getAttribute('src')!==source){

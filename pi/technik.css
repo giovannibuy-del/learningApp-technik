@@ -1203,7 +1203,7 @@ dialog input[readonly] {
 }
 [data-site-theme="liquid-earth"] body::before {
   background:linear-gradient(120deg,#0713284d,#06122c33 50%,#08132a60),
-    var(--liquid-earth-image,url('/assets/liquid-earth.webp')) center / cover no-repeat;
+    url('/assets/liquid-earth.webp') center / cover no-repeat;
 }
 [data-site-theme="liquid-earth"] :is(main,.hero) {
   background:var(--glass-reflection),var(--glass-tint);
@@ -1224,14 +1224,27 @@ dialog input[readonly] {
 }
 .group-preview[data-preview-theme="liquid-earth"] {
   --sample-bg:linear-gradient(100deg,#102238ed,#152f5080),
-    var(--liquid-earth-image,url('/assets/liquid-earth.webp')) center / cover;
+    url('/assets/liquid-earth.webp') center / cover;
   --sample-accent:#a9e5ff;
   --sample-button-ink:#092942;
 }
-.liquid-background-form {margin-top:14px}
-.liquid-background-form input[type=file] {width:100%}
+.theme-background-form {margin-top:14px}
+.theme-background-form input[type=file] {width:100%}
 [data-background-status]:empty {display:none}
 @media (prefers-reduced-transparency:reduce) {
   :root[data-site-theme="liquid-earth"] {--glass-tint:#13283e}
   [data-site-theme="liquid-earth"] :is(main,.hero) {-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+
+:root[data-theme-wallpaper] body::before {
+  content:'';
+  background:linear-gradient(120deg,#06122548,#09152b29 52%,#06122555),
+    var(--theme-wallpaper) center / cover no-repeat;
+}
+.group-preview[data-theme-wallpaper] {
+  --sample-bg:linear-gradient(100deg,#102238ed,#152f5080),var(--theme-wallpaper) center / cover;
+  --sample-ink:#f4f8ff;
+  --sample-muted:#d6e4f6;
+  --sample-accent:#a9e5ff;
+  --sample-button-ink:#092942;
 }

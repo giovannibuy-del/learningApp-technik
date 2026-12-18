@@ -69,20 +69,29 @@ function validGroupAppearance(groups,images){
      && (entry.milo===undefined||miloChoices.includes(entry.milo))
      && (entry.milo!=='custom'||typeof images.neutral==='string'));
 }
+function themeBackgrounds(settings){
+ return {...(settings?.liquidBackground&&{'liquid-earth':settings.liquidBackground}),...settings?.themeBackgrounds};
+}
 function effectiveSiteSettings(settings,user){
  if(!settings||user.role==='admin')return settings;
- const {groupAppearance,...defaults}=settings;
+ const {groupAppearance,themeBackgrounds:images,liquidBackground,...defaults}=settings;
  const appearance=groupAppearance?.[user.group_id];
- return {...defaults,theme:appearance?.theme??defaults.theme,milo:appearance?.milo??defaults.milo};
+ const theme=appearance?.theme??defaults.theme;
+ const background=themeBackgrounds(settings)[theme];
+ return {...defaults,theme,milo:appearance?.milo??defaults.milo,themeBackgrounds:background?{[theme]:background}:{}};
+
 }
 function validSiteSettings(settings) {
- return settings && Object.keys(settings).every(key => ['theme','milo','images','overview','groupAppearance','liquidBackground'].includes(key)) && themeChoices.includes(settings.theme) &&
+ return settings && Object.keys(settings).every(key => ['theme','milo','images','overview','groupAppearance','liquidBackground','themeBackgrounds'].includes(key)) && themeChoices.includes(settings.theme) &&
    miloChoices.includes(settings.milo) && settings.images &&
    typeof settings.images === 'object' && !Array.isArray(settings.images) &&
    Object.entries(settings.images).every(([mood,id]) =>
      ['neutral','happy','bad'].includes(mood) && typeof id === 'string' && miloMediaId.test(id)) &&
    (settings.milo !== 'custom' || typeof settings.images.neutral === 'string') &&
    (settings.overview === undefined || validOverview(settings.overview)) &&
+   (settings.themeBackgrounds===undefined||(settings.themeBackgrounds&&typeof settings.themeBackgrounds==='object'
+     &&!Array.isArray(settings.themeBackgrounds)&&Object.entries(settings.themeBackgrounds).every(([theme,id])=>
+       themeChoices.includes(theme)&&typeof id==='string'&&overviewImageId.test(id)))) &&
    (settings.liquidBackground == null || (typeof settings.liquidBackground==='string'&&overviewImageId.test(settings.liquidBackground))) &&
    (settings.groupAppearance===undefined || validGroupAppearance(settings.groupAppearance,settings.images));
 }
@@ -368,8 +377,8 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
        const isOverviewImage = hero?.showSignals && hero.image === id;
        const appearance = effectiveSiteSettings(data.settings,user);
        const isMiloImage = appearance?.milo === 'custom' && Object.values(appearance.images).includes(id);
-       const isLiquidBackground=appearance?.theme==='liquid-earth'&&appearance.liquidBackground===id;
-       if (!isOverviewImage && !isMiloImage && !isLiquidBackground) {
+       const isThemeBackground=appearance?.themeBackgrounds?.[appearance.theme]===id;
+       if (!isOverviewImage && !isMiloImage && !isThemeBackground) {
          const allowed = await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();
          const topicIds = new Set(allowed.results.map(row=>row.topic_id));
          const visibleImage = data.topics.some(topic=>topicIds.has(topic.id)&&topic.course.chapters.some(chapter=>
@@ -406,7 +415,8 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
- const backgroundSave=url.pathname==='/api/settings/liquid-background'&&request.method==='PUT';
+ const legacyBackground=url.pathname==='/api/settings/liquid-background';
+ const backgroundSave=(legacyBackground||url.pathname==='/api/settings/theme-background')&&request.method==='PUT';
  const groupDelete=url.pathname==='/api/groups'&&request.method==='DELETE';
  if(backgroundSave||groupAppearanceSave||groupDelete||(url.pathname==='/api/state'&&request.method==='PUT')){
  const teacherSave=isTeacher&&user.group_id&&!groupAppearanceSave&&!groupDelete&&!backgroundSave;
@@ -431,10 +441,15 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    if(b.topics.length>500)fail(400,'Die maximale Anzahl Lernpfade ist erreicht.');
  }
  if(backgroundSave){
-   const image=inputData.image;
+   const image=inputData.image,theme=legacyBackground?'liquid-earth':inputData.theme;
+   if(!themeChoices.includes(theme))fail(400,'Wähle ein gültiges Theme.');
    if(image!==null&&(typeof image!=='string'||!overviewImageId.test(image)))fail(400,'Ungültiges Hintergrundbild.');
    const defaults=old.data.settings??{theme:'glass',milo:'animated',images:{}};
-   b={...old.data,settings:{...defaults,liquidBackground:image},version:old.version};
+   const backgrounds=themeBackgrounds(defaults);
+   if(image)backgrounds[theme]=image;
+   else delete backgrounds[theme];
+   const {liquidBackground,...remaining}=defaults;
+   b={...old.data,settings:{...remaining,themeBackgrounds:backgrounds},version:old.version};
  }else if(groupAppearanceSave||groupDelete){
    const {groupId,appearance}=inputData;
    if(!text(groupId,100)||!await db.prepare('SELECT id FROM learning_groups WHERE id=?').bind(groupId).first()) {
@@ -462,9 +477,12 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    const known = new Set(groups.results.map(group => group.id));
    if (groupIds.some(id => !known.has(id))) fail(400, 'Ungültige Gruppe für Theme oder Milo.');
  }
- const background=settings?.liquidBackground;
- if(background&&background!==old.data.settings?.liquidBackground&&
-   (!env.mediaExists||!await env.mediaExists(background)))fail(400,'Das Hintergrundbild fehlt auf diesem Server.');
+ const previousBackgrounds=themeBackgrounds(old.data.settings);
+ for(const [theme,id] of Object.entries(themeBackgrounds(settings))){
+   if(id!==previousBackgrounds[theme]&&(!env.mediaExists||!await env.mediaExists(id))){
+     fail(400,'Das Hintergrundbild fehlt auf diesem Server.');
+   }
+ }
  const overviewImage = settings?.overview?.hero?.image;
  if (overviewImage && overviewImage !== old.data.settings?.overview?.hero?.image &&
    (!env.mediaExists || !await env.mediaExists(overviewImage))) fail(400, 'Die Grafik der Startkarte fehlt auf diesem Server.');

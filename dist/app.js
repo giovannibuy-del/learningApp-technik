@@ -81,7 +81,10 @@ function normalizeSiteSettings(settings){
  }));
  return {
    overview:normalizeOverview(settings?.overview),
-   liquidBackground:typeof settings?.liquidBackground==='string'&&/^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(settings.liquidBackground)?settings.liquidBackground:null,
+   themeBackgrounds:Object.fromEntries(appearanceThemes.flatMap(theme=>{
+     const image=settings?.themeBackgrounds?.[theme]??(theme==='liquid-earth'?settings?.liquidBackground:null);
+     return typeof image==='string'&&/^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(image)?[[theme,image]]:[];
+   })),
    groupAppearance,
    theme:appearanceThemes.includes(settings?.theme)?settings.theme:'glass',
    milo:appearanceMilos.includes(settings?.milo)?settings.milo:'animated',
@@ -1178,12 +1181,17 @@ function mountEditorForm(form) {
 }
 function selectEditor(i){editorIndex=i;if(!['lesson','quiz'].includes(editorTab))editorTab='lesson';render()}function addChapter(){if(!canManageCourses()||state.topics[state.activeTopic]?.editable===false)return;if(state.course.chapters.length>=chapterLimit(state.course))return toast('Dieser Lernpfad hat die Höchstzahl erreicht. Lege einen weiteren Lernpfad an.');state.course.chapters.push(newChapter());editorIndex=state.course.chapters.length-1;editorTab='lesson';save();render()}
 function exportData(){if(serverMode&&sessionUser.role!=='admin')return;const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lumio-lernraum.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Deine Daten wurden exportiert.')}
+function applyThemeBackground(theme,element=document.documentElement){
+ const image=state.settings.themeBackgrounds[theme];
+ element.style?.setProperty('--theme-wallpaper',image?`url("/api/media/${image}")`:'');
+ if(image)element.dataset.themeWallpaper='true';
+ else delete element.dataset.themeWallpaper;
+}
 function render(){
 if(widgetTicker!==undefined){clearInterval(widgetTicker);widgetTicker=undefined;}
 if(technicalEdition){
  document.documentElement.dataset.siteTheme=state.settings.theme;
- const background=state.settings.liquidBackground;
- document.documentElement.style?.setProperty('--liquid-earth-image',background?`url("/api/media/${background}")`:'');
+ applyThemeBackground(state.settings.theme);
 }
 renderLearningFooter();
 if(view==='overview-editor'&&typeof renderOverviewEditor==='function'){renderOverviewEditor();if(typeof syncMiloTask==='function')syncMiloTask();return}
