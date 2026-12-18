@@ -229,6 +229,13 @@ function overviewHeroMarkup(natureHome,preview=false){
     ? `<div class="signal-flow">${hero.signals.map((label,index)=>`<span>${esc(label||defaultHeroSignals[index])}</span>`).join('')}</div>`
     : natureHome&&hero.showSignals?'<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>':''}</section>`;
 }
+function overviewInboxMarkup(){
+ if(!serverMode||!['admin','teacher'].includes(sessionUser.role))return '';
+ return `<button class="glass overview-inbox" type="button" data-open-feedback-inbox>
+   <span aria-hidden="true">✉</span><strong>Postfach</strong>
+   <span class="overview-inbox-count" data-inbox-count></span>
+ </button>`;
+}
 function home(){const done=state.done.length;
 const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
@@ -240,7 +247,7 @@ const training=['HTML','CSS'].flatMap(language=>{
 }).join(' | ');
 return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
-  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${overviewInboxMarkup()}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function answerImageMarkup(answer,index=0){
  return validAnswerImage(answer)?`<img class="answer-image" src="/api/media/${answer.id}" alt="${esc(answer.alt||`Bild ${index+1}`)}">`:'';
 }
@@ -1192,16 +1199,18 @@ if(!state.topics.length){
    ? heading('INHALTE VERWALTEN','Keine Oberbegriffe vorhanden.','Lege einen Oberbegriff an, um wieder Beiträge zu erstellen.')
       +`<section class="admin-card glass">${newTopicForm()}</section>`
    : heading('DEIN LERNRAUM','Keine Lernbereiche verfügbar.',canEdit?'Unter «Inhalte verwalten» kannst du einen Oberbegriff anlegen.':'Dein Admin kann deiner Gruppe Oberbegriffe zuordnen.')
-     +(view==='home'&&technicalEdition?overviewWidgetMarkup():'');
+     +(view==='home'?overviewInboxMarkup()+(technicalEdition?overviewWidgetMarkup():''):'');
  mountOverviewWidgets();
  document.querySelector('#breadcrumb').textContent=create?'Inhalte verwalten':'Übersicht';
  document.querySelector('.nav small').textContent='0';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
+ if(view==='home'&&typeof updateFeedbackInboxLinks==='function')updateFeedbackInboxLinks();
  if(create)bindNewTopicForm();
  if(typeof syncMiloTask==='function')syncMiloTask();
  return;
 }document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
 mountOverviewWidgets();
+if(view==='home'&&typeof updateFeedbackInboxLinks==='function')updateFeedbackInboxLinks();
 document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 document.querySelectorAll('[data-show-solution]').forEach(button=>{button.onclick=showLessonSolution});
 if(typeof learningGames!=='undefined'){

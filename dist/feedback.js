@@ -1,3 +1,4 @@
+let updateFeedbackInboxLinks;
 (() => {
   if (!serverMode) return;
 
@@ -21,7 +22,32 @@
   badge.setAttribute('aria-hidden','true');
   button.append(badge);
   let badgeRequest=0;
+  let unreadCount;
+  if(hasInbox){
+    const nav=document.createElement('button');
+    nav.type='button';
+    nav.className='nav';
+    nav.setAttribute('data-open-feedback-inbox','');
+    nav.innerHTML='<span aria-hidden="true">✉</span> Postfach <small data-inbox-count hidden></small>';
+    document.querySelector('.sidebar nav').append(nav);
+    updateFeedbackInboxLinks=()=>{
+      for(const link of document.querySelectorAll('[data-open-feedback-inbox]')){
+        const count=link.querySelector('[data-inbox-count]');
+        const isOverview=link.classList.contains('overview-inbox');
+        count.hidden=!isOverview&&!unreadCount;
+        count.textContent=unreadCount===undefined?'':isOverview
+          ? `${unreadCount} ungelesen` : unreadCount>99?'99+':String(unreadCount);
+        link.setAttribute('aria-label',unreadCount?`Postfach · ${unreadCount} ungelesen`:'Postfach');
+        link.onclick=()=>{
+          if(!dialog.open)dialog.showModal();
+          openInbox();
+        };
+      }
+    };
+  }
   function setUnread(unread){
+    unreadCount=unread;
+    updateFeedbackInboxLinks?.();
     badge.hidden=unread===0;
     badge.textContent=unread>99?'99+':String(unread);
     button.setAttribute('aria-label',unread?`Rückmeldung · ${unread} ungelesene Meldungen`:'Rückmeldung');
@@ -225,4 +251,5 @@
 
   dialog.querySelector('[data-feedback-view=compose]')?.addEventListener('click',()=>showPanel('compose'));
   dialog.querySelector('[data-feedback-view=inbox]')?.addEventListener('click',()=>openInbox());
+  updateFeedbackInboxLinks?.();
 })();
