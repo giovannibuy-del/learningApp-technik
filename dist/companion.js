@@ -92,7 +92,7 @@ let quipIndex=0;
 let tipIndex=0,tipTimer,tipExpanded=!miloIsResistor;
 const companion=document.createElement('aside');companion.className='companion';companion.setAttribute('aria-label','Milo, dein Lernbegleiter');document.body.appendChild(companion);
 function paintCompanion(){const tips=state.companion.tips;const activity=miloAnimations[miloAnimationIndex];const quips=miloIsResistor?activityQuips(activity):[];const quip=quips?.[quipIndex%(quips.length||1)];tipIndex=tipIndex%tips.length;const quiz=quizMiloTask!==null;
-const settings=state.settings;
+const settings=view==='settings'&&typeof previewMilo==='string'?{...state.settings,milo:previewMilo}:state.settings;
 const useNeutral=settings?.milo==='neutral'||miloMotion?.matches;
 const custom=settings?.milo==='custom'?settings.images[quizMiloMood]:null;
 const builtIn=useNeutral?quizPoses.neutral[0]+'.png':quizMiloPose+'.gif';

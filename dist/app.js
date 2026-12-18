@@ -204,7 +204,7 @@ function resetOverviewTimer(){
 }
 
 const defaultHeroSignals=['Sensor','Messwert','HTML'];
-function overviewHeroMarkup(natureHome){
+function overviewHeroMarkup(natureHome,preview=false){
  const course=state.course;
  const hero=technicalEdition?state.settings.overview.hero:normalizeOverviewHero();
  const hasCustomSignals=hero.signals.some(Boolean);
@@ -218,7 +218,8 @@ function overviewHeroMarkup(natureHome){
  return `<section class="hero ${showImage||signalFlow?'hero-with-signals':'hero-without-signals'}"><div class="hero-content">
     ${natureHome?'<span class="badge"><i></i> DEINE LERNREISE IM GRÜNEN</span>':''}
     <h2>${title}</h2><p>${description}</p>
-    <button class="primary" onclick="openChapter(${resume()})">${esc(button)} <span>↗</span></button>
+    ${preview?`<button class="primary" type="button" aria-disabled="true">${esc(button)} <span>↗</span></button>`:
+      `<button class="primary" onclick="openChapter(${resume()})">${esc(button)} <span>↗</span></button>`}
     <span class="hero-note">${course.chapters.length} ${isPractice(course)?'Fragen':'Kapitel'} · ca. ${course.chapters.reduce((sum,chapter)=>sum+(Number(chapter.minutes)||5),0)} Minuten</span>
   </div>${showImage
     ? `<img class="overview-hero-image" src="/api/media/${hero.image}" alt="${esc(hero.imageAlt)}">`

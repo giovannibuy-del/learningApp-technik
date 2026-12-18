@@ -1135,3 +1135,9 @@ dialog input[readonly] {
   --sample-accent: #c1ff80;
   --sample-button-ink: #101b14;
 }
+
+.layout-preview-controls {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px;
+  margin-bottom:12px;
+}
+#layout-preview-sample {margin-top:14px}

@@ -96,7 +96,7 @@ async function submitServerQuiz(answer,skip=false){
 }
 const siteThemes = {glass:'Leiterplatte · Glas',graphite:'Graphit',midnight:'Mitternacht',nature:'Lumio Natur · Original',tron:'Tron · Neonraster',orbit:'Orbit · Weltraum',scope:'Phosphor · Oszilloskop'};
 const miloStyles = {animated:'Neuer Milo · animiert',neutral:'Neuer Milo · neutrales Standbild',cat:'Milo-Katze · Original',custom:'Eigene Milo-Dateien'};
-const miloImages = {neutral:'Neutral',happy:'Richtige Antwort',bad:'Falsche Antwort'};
+let previewMilo;
 
 async function uploadSiteImage(file,allowJpeg=false){
  const extension=file.name.split('.').at(-1).toLowerCase();
@@ -115,65 +115,41 @@ function renderSiteSettings(){
  const settings=state.settings;
  const options=(choices,selected)=>Object.entries(choices).map(([id,label])=>
    `<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join('');
+ const availableMilos=Object.fromEntries(Object.entries(miloStyles)
+   .filter(([id])=>id!=='custom'||settings.images.neutral));
  document.querySelector('#breadcrumb').textContent='Seiteneinstellungen';
  document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='settings'));
- root.innerHTML=heading('ADMINISTRATION','Allgemeine Seiteneinstellungen','Wähle das Standard-Theme und Milo für Lumio. Für einzelne Gruppen kannst du in «Benutzer & Gruppen» eine eigene Darstellung speichern.')+`
-   <form id="site-settings-form" class="admin-card glass site-settings">
-     <fieldset>
-       <legend>Theme</legend>
-       <label for="site-theme">Farbschema</label>
-       <select id="site-theme" name="theme">${options(siteThemes,settings.theme)}</select>
-     </fieldset>
-     <fieldset>
-       <legend>Milo</legend>
-       <label for="site-milo">Darstellung</label>
-       <select id="site-milo" name="milo">${options(miloStyles,settings.milo)}</select>
-       <fieldset id="site-milo-images" ${settings.milo==='custom'?'':'hidden disabled'}>
-         <legend>Eigene Dateien</legend>
-         <p>GIF oder PNG, höchstens 5 MB pro Datei. Die neutrale Datei wird in allen Ansichten verwendet. Für richtige und falsche Antworten kannst du zusätzlich eigene Dateien hinterlegen.</p>
-         ${Object.entries(miloImages).map(([mood,label])=>`
-           <label for="site-milo-${mood}">${label}${settings.images[mood]?' · Datei ersetzen':''}</label>
-           <input id="site-milo-${mood}" name="${mood}" type="file" accept="image/gif,image/png,.gif,.png"
-             ${mood==='neutral'&&!settings.images.neutral?'required':''}>
-           ${settings.images[mood]?'<span class="milo-file-status">Eigene Datei gespeichert</span>':
-             mood==='neutral'?'':'<span class="milo-file-status">Standardreaktion</span>'}
-           ${settings.images[mood]&&mood!=='neutral'?`<label><input type="checkbox" name="remove-${mood}"> Standardreaktion verwenden</label>`:''}
-         `).join('')}
-       </fieldset>
-     </fieldset>
-     <p role="status" id="site-settings-status"></p>
-     <button type="submit" class="primary">Seiteneinstellungen speichern</button>
-   </form>`;
- const form=root.querySelector('form');
- const imageFields=form.querySelector('#site-milo-images');
- form.elements.milo.onchange=()=>{imageFields.hidden=imageFields.disabled=form.elements.milo.value!=='custom';};
- form.onsubmit=async event=>{
-   event.preventDefault();
-   const button=form.querySelector('button[type=submit]');
-   if(button.disabled)return;
-   button.disabled=true;
-   const fields=new FormData(form);
-   const next={...settings,theme:fields.get('theme'),milo:fields.get('milo'),images:{...settings.images}};
-   const status=form.querySelector('#site-settings-status');
-   try{
-     if(next.milo==='custom')for(const mood of Object.keys(miloImages)){
-       const file=fields.get(mood);
-       if(file?.name){
-         status.textContent='Milo-Datei wird hochgeladen …';
-         next.images[mood]=await uploadSiteImage(file);
-       }else if(fields.has('remove-'+mood))delete next.images[mood];
-     }
-     const previous=state.settings;
-     state.settings=next;
-     status.textContent='Seiteneinstellungen werden gespeichert …';
-     await save();
-     if(!storageOK){
-       state.settings=previous;
-       status.textContent='Speichern fehlgeschlagen.';
-     }
-   }catch(error){status.textContent=error.message;}
-   finally{button.disabled=false;}
+ root.innerHTML=heading('ADMINISTRATION','Layout-Vorschau','Probiere Themes und Milo direkt auf dieser Seite aus. Die Auswahl gilt bis zum Verlassen der Vorschau. Die Darstellung für Kursgruppen speicherst du unter «Benutzer & Gruppen».')+`
+   <section class="admin-card glass">
+     <div class="layout-preview-controls">
+       <div><label for="site-theme">Theme</label>
+       <select id="site-theme">${options(siteThemes,settings.theme)}</select></div>
+       <div><label for="site-milo">Milo</label>
+       <select id="site-milo">${options(availableMilos,settings.milo)}</select></div>
+     </div>
+     <button type="button" class="secondary" id="layout-preview-reset">Vorschau zurücksetzen</button>
+   </section>
+   <section aria-label="Vorschau der Startkarte" id="layout-preview-sample"></section>`;
+ const theme=root.querySelector('#site-theme');
+ const milo=root.querySelector('#site-milo');
+ const sample=root.querySelector('#layout-preview-sample');
+ function showPreview(){
+   document.documentElement.dataset.siteTheme=theme.value;
+   previewMilo=milo.value;
+   sample.innerHTML=state.topics.length?overviewHeroMarkup(theme.value==='nature',true):`
+     <section class="hero hero-without-signals"><div class="hero-content">
+       <h2>Mein Lernraum</h2><p>Entdecke deinen nächsten Lernpfad.</p>
+       <span class="primary">Kurs starten ↗</span>
+     </div></section>`;
+   if(typeof paintCompanion==='function')paintCompanion();
+ }
+ theme.onchange=milo.onchange=showPreview;
+ root.querySelector('#layout-preview-reset').onclick=()=>{
+   theme.value=settings.theme;
+   milo.value=settings.milo;
+   showPreview();
  };
+ showPreview();
 }
 
 function renderOverviewEditor(){
