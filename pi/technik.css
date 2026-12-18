@@ -1149,15 +1149,6 @@ dialog input[readonly] {
   padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--glass);
 }
 
-.overview-learning-picker {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr)) auto;
-  align-items:end;
-  gap:12px;
-  margin-block:12px;
-}
-.overview-learning-picker select {width:100%;min-width:0}
-@media(max-width:650px) {
-  .overview-learning-picker {grid-template-columns:minmax(0,1fr)}
-  .overview-learning-picker button {justify-self:start}
-}
+.practice-entry {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.practice-entry .practice-row {flex:1 1 12rem;min-width:0;margin:0}
+.practice-entry .practice-content {flex:0 0 auto}

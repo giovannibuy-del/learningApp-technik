@@ -227,43 +227,6 @@ function overviewHeroMarkup(natureHome,preview=false){
     ? `<div class="signal-flow">${hero.signals.map((label,index)=>`<span>${esc(label||defaultHeroSignals[index])}</span>`).join('')}</div>`
     : natureHome&&hero.showSignals?'<div class="nature-seal" aria-hidden="true"><span>❧</span><small>WACHSEN<br>MIT WISSEN</small></div><span class="orb-caption">DEIN MOMENT IN DER NATUR</span>':''}</section>`;
 }
-function overviewLessonOptions(topic){
- return topic.course.chapters.map((chapter,index)=>`<option value="${index}">${esc(chapter.title)}</option>`).join('');
-}
-function overviewLearningPicker(){
- return `<form class="glass admin-card overview-learning-picker" id="overview-learning-picker">
-   <div><label for="overview-path">Lernpfad</label>
-     <select id="overview-path" name="path">${state.topics.map((topic,index)=>`<option value="${index}" ${index===state.activeTopic?'selected':''}>${esc(topic.course.title)}</option>`).join('')}</select>
-   </div>
-   <div><label for="overview-lesson">Aufgabe</label>
-     <select id="overview-lesson" name="lesson">${overviewLessonOptions(state.topics[state.activeTopic])}</select>
-   </div>
-   <button class="primary" type="submit">Lerninhalt öffnen ↗</button>
- </form>`;
-}
-function mountOverviewLearningPicker(){
- const form=document.querySelector('#overview-learning-picker');
- const path=form?.elements?.namedItem('path'),lesson=form?.elements?.namedItem('lesson');
- if(!path||!lesson)return;
- lesson.value=String(state.current);
- path.onchange=()=>{
-   lesson.innerHTML=overviewLessonOptions(state.topics[Number(path.value)]);
- };
- form.onsubmit=event=>{
-   event.preventDefault();
-   const topicIndex=Number(path.value),questionIndex=Number(lesson.value);
-   if(!state.topics[topicIndex]?.course.chapters[questionIndex])return;
-   freshPractice=undefined;
-   switchTopic(topicIndex);
-   openFooterQuestion(questionIndex);
-   const hint=document.querySelector('.question-hint');
-   if(hint){
-     hint.open=true;
-     hint.querySelector('summary')?.focus({preventScroll:true});
-     hint.scrollIntoView({block:'nearest'});
-   }
- };
-}
 function home(){const done=state.done.length;
 const natureHome=!technicalEdition||state.settings.theme==='nature';
 const training=['HTML','CSS'].flatMap(language=>{
@@ -275,7 +238,7 @@ const training=['HTML','CSS'].flatMap(language=>{
 }).join(' | ');
 return `${!natureHome
   ? heading('LUMIO TECHNIK', 'Lernübersicht', training||'Webtechnologie und Elektrotechnik am Beispiel der Temperaturüberwachung.')
-  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewLearningPicker()+overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
+  : heading('RAUM FÜR NEUGIER','Dein nächster Aha-Moment. <span>✧</span>','Schön, dass du da bist. Entdecke Neues – in deinem eigenen Tempo.')}${overviewHeroMarkup(natureHome)}${technicalEdition?overviewWidgetMarkup():`<div class="stats"><div class="stat glass"><span class="stat-icon">◷</span><div><strong>${percent()} <small>%</small></strong><p>Dein Lernfortschritt</p></div></div><div class="stat glass"><span class="stat-icon">✓</span><div><strong>${done} <small>/ ${state.course.chapters.length}</small></strong><p>${isPractice(state.course)?'Fragen gelöst':'Kapitel abgeschlossen'}</p></div></div><div class="stat glass"><span class="stat-icon">✧</span><div><strong>${state.done.length}</strong><p>Wissenschecks gemeistert</p></div></div></div>`}${technicalEdition ? '' : `<div class="section-heading"><h2>Dein Lernpfad</h2><button class="text-button" onclick="navigate('course')">Alle Kapitel ansehen ↗</button></div>${path()}<div class="lower-grid"><section><div class="section-heading"><h2>Dein Kurs</h2><span class="eyebrow" style="font-size:8px">FÜR DICH ENTDECKT</span></div><button class="course-card glass" style="width:100%;text-align:left" onclick="openChapter(${resume()})"><div class="landscape" aria-hidden="true"><div class="sun"></div></div><div class="course-info"><span class="eyebrow">DEIN AKTUELLER OBERBEGRIFF</span><h3>${esc(state.course.title)}</h3><p>${state.course.chapters.length} Kapitel &nbsp; · &nbsp; Mit interaktiven Wissenschecks</p><div class="progress-label"><span>${done?'Deine Reise hat begonnen':'Dein erster Schritt wartet'}</span><span>${percent()} %</span></div><div class="progress"><div style="width:${percent()}%"></div></div></div></button></section><section><div class="section-heading"><h2>Ein Gedanke für dich</h2></div><div class="quote-card glass"><span class="quote-icon">❧</span><p>Wie ein Baum wächst auch dein Wissen.<br>Mit Zeit, Neugier und guten Wurzeln.</p><small>RAUM ZUM WACHSEN</small></div></section></div>`}`}
 function answerImageMarkup(answer,index=0){
  return validAnswerImage(answer)?`<img class="answer-image" src="/api/media/${answer.id}" alt="${esc(answer.alt||`Bild ${index+1}`)}">`:'';
 }
@@ -432,6 +395,14 @@ function openForPractice(topicIndex,questionIndex){
  freshPractice={topicIndex,questionIndex};
  openFooterQuestion(questionIndex);
 }
+function openPracticeContent(topicIndex,questionIndex){
+ openForPractice(topicIndex,questionIndex);
+ const hint=document.querySelector('.question-hint');
+ if(!hint)return;
+ hint.open=true;
+ hint.querySelector('summary')?.focus({preventScroll:true});
+ hint.scrollIntoView({block:'nearest'});
+}
 function finishSkip(index){
  if(index+1<state.course.chapters.length)openFooterQuestion(index+1);
  else navigate('review');
@@ -456,10 +427,14 @@ function technicalReview(){
    if(needsPractice(item))pending.push(entry);
    else if(topic.done.includes(index))solved.push(entry);
  }));
- const row=({question,item,topic,topicIndex,index})=>`<button class="chapter-link practice-row" type="button" onclick="openForPractice(${topicIndex},${index})">
-   <span>↻</span><span><strong>${esc(question.title)}</strong><small>${esc(topic.course.title)}</small></span>
-   ${needsPractice(item)?`<span class="practice-status">${item.last==='skip'?'Übersprungen':item.last==='right'?'Erneut festigen':'Fehlversuch'}${item.wrong>1?` · ${item.wrong} Fehlversuche`:''}</span>`:''}
- </button>`;
+ const row=({question,item,topic,topicIndex,index})=>`<div class="practice-entry">
+   <button class="chapter-link practice-row" type="button" onclick="openForPractice(${topicIndex},${index})">
+     <span>↻</span><span><strong>${esc(question.title)}</strong><small>${esc(topic.course.title)}</small></span>
+     ${needsPractice(item)?`<span class="practice-status">${item.last==='skip'?'Übersprungen':item.last==='right'?'Erneut festigen':'Fehlversuch'}${item.wrong>1?` · ${item.wrong} Fehlversuche`:''}</span>`:''}
+   </button>
+   ${needsPractice(item)?`<button class="secondary practice-content" type="button"
+     aria-label="Lerninhalt öffnen · ${esc(question.title)}" onclick="openPracticeContent(${topicIndex},${index})">Lerninhalt öffnen ↗</button>`:''}
+ </div>`;
  return heading('WIEDERHOLEN','Deine Wiederholungsliste','Übersprungene Aufgaben und Aufgaben mit Fehlversuchen erscheinen hier automatisch. Löse eine Aufgabe bei der Wiederholung im ersten Versuch, um sie aus «Noch zu üben» zu entfernen.')
    +`<div class="practice-grid"><section class="glass admin-card"><h2>Noch zu üben (${pending.length})</h2>
    ${pending.length?pending.map(row).join(''):'<p>Keine offenen Wiederholungen.</p>'}</section>
@@ -1220,7 +1195,6 @@ if(!state.topics.length){
  return;
 }document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
 mountOverviewWidgets();
-if(technicalEdition&&view==='home')mountOverviewLearningPicker();
 document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 document.querySelectorAll('[data-show-solution]').forEach(button=>{button.onclick=showLessonSolution});
 if(typeof learningGames!=='undefined'){
