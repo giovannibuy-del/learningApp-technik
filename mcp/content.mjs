@@ -62,16 +62,16 @@ export function contentTools(api){
       const courses=args.courses;
       if(!Array.isArray(courses)||!courses.length||courses.length>10)throw new Error('Erwartet 1 bis 10 Lernpfade.');
       const titles=new Set(state.topics.map(topic=>topic.course.title.trim().toLowerCase()));
-      const topics=state.topics.map(({id,course})=>({id,course}));
+      const additions=[];
       for(const course of courses){
         if(typeof course?.title!=='string'||!course.title.trim()||!Array.isArray(course.chapters)||!course.chapters.length||course.chapters.length>20)
           throw new Error('Jeder Lernpfad benötigt einen Titel und 1 bis 20 Aufgaben.');
         const key=course.title.trim().toLowerCase();
         if(titles.has(key))throw new Error('Lernpfad existiert bereits: '+course.title);
         titles.add(key);
-        topics.push({course:{title:course.title.trim(),kind:'network-training',chapters:course.chapters}});
+        additions.push({title:course.title.trim(),kind:'network-training',chapters:course.chapters});
       }
-      const saved=await api('/api/state',{topics,companion:state.companion,version:state.version});
+      const saved=await api('/api/courses/append',{courses:additions,version:state.version});
       return {courses:saved.topics.slice(-courses.length).map(({id,course})=>({id,title:course.title,chapters:course.chapters.length}))};
     }
     if(name==='search_courses'){

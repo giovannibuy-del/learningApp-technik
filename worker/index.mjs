@@ -614,10 +614,11 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
  const legacyBackground=url.pathname==='/api/settings/liquid-background';
+ const appendCourses=url.pathname==='/api/courses/append'&&request.method==='PUT';
  const backgroundSave=(legacyBackground||url.pathname==='/api/settings/theme-background')&&request.method==='PUT';
  const groupDelete=url.pathname==='/api/groups'&&request.method==='DELETE';
- if(backgroundSave||groupAppearanceSave||groupDelete||(url.pathname==='/api/state'&&request.method==='PUT')){
- const teacherSave=isTeacher&&user.group_id&&!groupAppearanceSave&&!groupDelete&&!backgroundSave;
+ if(appendCourses||backgroundSave||groupAppearanceSave||groupDelete||(url.pathname==='/api/state'&&request.method==='PUT')){
+ const teacherSave=isTeacher&&user.group_id&&!groupAppearanceSave&&!groupDelete&&!backgroundSave&&!appendCourses;
  if(!teacherSave)requireAdmin();
  const inputData=await input();
  const old=await dataset(db);
@@ -638,7 +639,23 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    ]};
    if(b.topics.length>500)fail(400,'Die maximale Anzahl Lernpfade ist erreicht.');
  }
- if(backgroundSave){
+ if(appendCourses){
+   const {courses,version}=inputData;
+   if(!Array.isArray(courses)||!courses.length||courses.length>10||!Number.isInteger(version)||
+      old.data.topics.length+courses.length>500)fail(400,'Ungültiger Sammelimport.');
+   const titles=new Set(old.data.topics.map(topic=>topic.course.title.trim().toLowerCase()));
+   const additions=courses.map(course=>{
+     const topic={course};
+     if(course?.kind!=='network-training'||!validTopic(topic)||!validateGame(course.game)){
+       fail(400,'Ungültiger neuer Lernpfad: '+(typeof course?.title==='string'?course.title.slice(0,100):'ohne Titel'));
+     }
+     const key=course.title.trim().toLowerCase();
+     if(titles.has(key))fail(409,'Dieser Lernpfad existiert bereits.');
+     titles.add(key);
+     return topic;
+   });
+   b={...old.data,topics:[...old.data.topics,...additions],version};
+ }else if(backgroundSave){
    const image=inputData.image,theme=legacyBackground?'liquid-earth':inputData.theme;
    if(!themeChoices.includes(theme))fail(400,'Wähle ein gültiges Theme.');
    if(image!==null&&(typeof image!=='string'||!overviewImageId.test(image)))fail(400,'Ungültiges Hintergrundbild.');
