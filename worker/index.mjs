@@ -5,7 +5,7 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const text=(value,max=100)=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
 const emailOK=value=>typeof value==='string'&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const uuid=()=>crypto.randomUUID();
-const signature=course=>JSON.stringify(course.chapters.map(c=>c.format==='calculation'?[c.question,c.answers,c.format,c.givens,c.diagram]:c.format!==undefined?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
+const signature=course=>JSON.stringify(course.chapters.map(c=>c.method?[c.method,c.task]:c.format==='calculation'?[c.question,c.answers,c.format,c.givens,c.diagram]:c.format!==undefined?[c.question,c.answers,c.correct,c.format]:[c.question,c.answers,c.correct]));
 function page(title,message,status=200){return new Response(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumio · Anmeldung</title><style>body{margin:0;background:linear-gradient(130deg,#dce7c4,#faf0cb);color:#314a2c;min-height:100vh;display:grid;place-items:center;font:16px system-ui}main{max-width:400px;margin:20px;padding:40px;border:1px solid white;border-radius:28px;background:#ffffeabf;box-shadow:0 20px 70px #314a2c18}h1{font-size:28px}p{line-height:1.7}a{display:inline-block;background:#54763f;color:white;padding:14px 20px;border-radius:12px;text-decoration:none;margin-top:14px}small{display:block;color:#72835e;margin-top:25px}</style><main><b>❧ lumio.</b><h1>${title}</h1><p>${message}</p><a href="/signin-with-chatgpt?return_to=%2F" target="_top">Mit ChatGPT anmelden →</a><small>Dein Lernraum ist nur nach Anmeldung zugänglich.</small></main></html>`,{status,headers:{...security,'Content-Type':'text/html; charset=utf-8'}})}
 function validAnswerImage(answer){
  return answer && typeof answer.id==='string' && /^[a-f0-9-]{36}\.(gif|png|jpg)$/.test(answer.id)
@@ -31,7 +31,77 @@ function calculationMatches(value,item){
  const number=calculationNumber(value);
  return Math.abs(number-item.value)<=item.tolerance+Number.EPSILON*Math.max(Math.abs(number),Math.abs(item.value));
 }
+function parseAttachment(file){
+ if(file===undefined)return null;
+ if(!file||!text(file.name,200)||/[\\/\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(file.name)||
+    !text(file.data,6990508)||file.data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(file.data))
+   fail(400,'Ungültige Datei.');
+ const raw=atob(file.data);
+ if(raw.length>5*1024*1024)fail(413,'Die Datei darf maximal 5 MB gross sein.');
+ let preview='';
+ if(raw.startsWith('\xff\xd8\xff'))preview='image/jpeg';
+ if(raw.startsWith('\x89PNG\r\n\x1a\n'))preview='image/png';
+ if(raw.startsWith('RIFF')&&raw.slice(8,12)==='WEBP')preview='image/webp';
+ if(/^GIF8[79]a/.test(raw))preview='image/gif';
+ return {name:file.name.trim(),data:file.data,preview};
+}
+function parseCloze(c){
+ if(!text(c.template,5000)||!Array.isArray(c.extras)||c.extras.length>20||
+    !c.extras.every(x=>text(x,100)&&x===x.trim()))return null;
+ const parts=c.template.split(/\[\[([^\[\]\n]+)\]\]/g);
+ if(parts.length<3||parts.length>41||parts.some(x=>/\[\[|\]\]/.test(x)))return null;
+ const key=parts.filter((_,i)=>i%2).map(x=>x.trim());
+ if(!key.every(x=>text(x,100)))return null;
+ return {segments:parts.filter((_,i)=>!(i%2)),key,tiles:key.concat(c.extras)};
+}
+function mix(tiles){
+ for(let i=tiles.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [tiles[i],tiles[j]]=[tiles[j],tiles[i]];
+ }
+ return tiles;
+}
+const methodHelp = {
+ fill:{title:'Lückentext · Eingabe',summary:'Einen Begriff eingeben.',mode:'Automatisch',create:'Gültige Lösungen hinterlegen.',learn:'Fehlenden Text eingeben.',score:'Eine passende Lösung genügt.',example:'HTML-Attribut ergänzen.',limits:'Bis zu zehn akzeptierte Lösungen.'},
+ image:{title:'Bildauswahl',summary:'Ein Bild als Antwort auswählen.',mode:'Automatisch',create:'Antwortbilder hochladen und richtige Auswahl markieren.',learn:'Passendes Bild auswählen.',score:'Genau eine Auswahl ist richtig.',example:'Das passende Schaltzeichen auswählen.',limits:'Mindestens zwei Bilder.'},
+ calculation:{title:'Rechenaufgabe',summary:'Gesuchte Zahlenwerte zu einem Schaltplan eingeben.',mode:'Automatisch',create:'Vorgaben, Einheiten, Sollwerte und Toleranzen angeben.',learn:'Alle gesuchten Werte berechnen und eingeben.',score:'Alle Werte müssen innerhalb der Toleranz liegen.',example:'Diodenstrom in mA berechnen.',limits:'Bis zu zehn Werte.'},
+ choice: {
+   title:'Multiple Choice',
+   summary:'Eine richtige Antwort aus zwei bis fünf Möglichkeiten wählen. Geeignet für Begriffe und kurze Wissensfragen.',
+   mode:'Automatisch · richtig oder falsch',
+   create:'Lerninhalt und Frage eingeben. Antworten formulieren, die richtige markieren und eine Erklärung für die Auflösung ergänzen. Änderungen speichern.',
+   learn:'Die Lernenden wählen eine Antwort und klicken auf „Antwort prüfen“. Bei einem Fehler können sie es erneut versuchen. Bei der richtigen Antwort sehen sie die Erklärung.',
+   score:'Eine richtige Antwort schliesst das Kapitel ab. Es gibt keine numerischen Punkte. Bei einer erneuten Prüfung zählt die letzte Antwort.',
+   example:'Welches HTML-Element erzeugt einen Link? Zur Wahl stehen <a>, <p> und <img>. Richtig ist <a>. Das Attribut href legt das Ziel fest.',
+   limits:'Genau eine Antwort ist richtig. Mehrfachauswahl und Teilpunkte sind nicht vorgesehen.'
+ },
+ cloze: {
+   title:'Lückentext · Drag & Drop',
+   summary:'Gemischte Bausteine in einen Text einsetzen. Geeignet für Fachbegriffe, Satzteile und Code.',
+   mode:'Automatisch · 1 Punkt je Lücke',
+   create:'Eine Frage oder Arbeitsanweisung eingeben. Im Lückentext ein Wort oder eine Wortgruppe markieren und „Lücke erstellen“ wählen. Alternativ Lösungen in doppelte eckige Klammern setzen. Optionale Ablenker einzeln untereinander eintragen, Vorschau prüfen und speichern.',
+   learn:'Baustein auf eine Lücke ziehen oder beide nacheinander per Klick, Tippen, Eingabetaste oder Leertaste auswählen. Zwei belegte Lücken lassen sich tauschen. Zweimaliges Auswählen derselben belegten Lücke entfernt den Baustein. Sind alle Lücken gefüllt, „Prüfen“ wählen.',
+   score:'Jede richtige Lücke ergibt einen Punkt. Der letzte geprüfte Versuch zählt. Bei voller Punktzahl ist das Kapitel abgeschlossen. „Zurücksetzen“ leert nur den aktuellen Entwurf.',
+   example:'Ein [[form]] enthält ein [[input]] zur Eingabe. Als Ablenker dient „img“. Wer „form“ und „img“ einsetzt, erhält 1 von 2 Punkten.',
+   limits:'1 bis 20 Lücken, bis zu 20 Ablenker und höchstens 100 Zeichen pro Baustein. Änderungen an Frage, Lückentext oder Ablenkern starten eine neue Aufgabe.'
+ },
+ written: {
+   title:'Freitext mit Bewertung',
+   summary:'Eine eigene Lösung zu Text, Bildern oder einem Video schreiben. Geeignet für Begründungen und offene Aufgaben.',
+   mode:'Manuell · 1 bis 1 000 Punkte als Maximum',
+   create:'Auftrag im Lerninhalt oder im Fragefeld formulieren oder Medien hinterlegen. Möglich sind ein Kapitelbild, ein YouTube-Video oder eine hochgeladene Videodatei. Höchstpunktzahl festlegen und speichern. Die Klassenlehrperson wird über die bestehende Gruppenzuordnung bestimmt.',
+   learn:'Die Lernenden können Text eingeben, eine Datei auswählen oder mit der Kamera ein Foto aufnehmen. Sie können den Anhang vor der Abgabe entfernen oder ersetzen. Danach wählen sie „Lösung abgeben“. Die einmalige Abgabe schliesst das Kapitel ab. Bis zur Korrektur erscheint „Bewertung ausstehend“. Nach dem Neuladen sehen sie ihre Punkte im Kapitel.',
+   score:'Unter „Abgaben“ sieht die zugewiesene Lehrperson offene Lösungen ihrer Gruppen. Lösung öffnen, Foto ansehen oder Datei herunterladen und ganze Punkte von null bis zum Maximum vergeben. Admins sehen alle Abgaben und können die Punkte überschreiben. Danach dürfen nur Admins die Bewertung ändern.',
+   example:'Warum braucht ein Formularfeld ein Label? Für die Erklärung der Beschriftung gibt es 2 Punkte, für die Zuordnung mit for und id weitere 2 und für ein korrektes Beispiel 1 Punkt.',
+   limits:'Maximal 10 000 Zeichen und eine Datei oder ein Foto bis 5 MB. Text ist bei einem Anhang optional. Die Kamera hängt vom Gerät ab. Nach der Abgabe ist keine Bearbeitung möglich. Ohne Lehrerzuordnung bewertet der Admin. Eigene Abgaben können Lehrpersonen nicht selbst bewerten.'
+ }
+};
 function validQuestion(c){
+ if(c.method!==undefined){
+   if(c.format!==undefined||!Array.isArray(c.answers)||c.answers.length!==0||c.correct!==0)return false;
+   if(c.method==='cloze')return !!parseCloze(c);
+   return c.method==='written'&&Number.isInteger(c.maximum)&&c.maximum>=1&&c.maximum<=1000;
+ }
  if(c.format==='calculation')return validCalculation(c);
  const fill=c.format==='fill';
  const image=c.format==='image';
@@ -122,7 +192,8 @@ function lessonSolution(chapter){
    explanationHtml:chapter.explanationHtml
  };
 }
-function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&text(c.content,100000)&&text(c.question,1000)&&validFormattedText(c.questionHtml,12000)&&validFormattedText(c.contentHtml,500000)&&validFormattedText(c.explanationHtml,60000)&&validRepetition(c.repetition)&&validVideo(c.video)&&validQuestion(c)&&text(c.explanation,10000)&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
+function validTopic(t){return t&&t.course&&text(t.course.title)&&Array.isArray(t.course.chapters)&&t.course.chapters.length>=1&&t.course.chapters.length<=(['html-practice','css-practice'].includes(t.course.kind)?5:12)&&t.course.chapters.every(c=>c&&text(c.title,100)&&text(c.subtitle,200)&&(c.method==='written'?typeof c.content==='string'&&c.content.length<=100000&&typeof c.question==='string'&&c.question.length<=1000&&
+ (c.content.trim()||c.question.trim()||c.image||c.video):text(c.content,100000)&&text(c.question,1000))&&validFormattedText(c.questionHtml,12000)&&validFormattedText(c.contentHtml,500000)&&validFormattedText(c.explanationHtml,60000)&&validRepetition(c.repetition)&&validVideo(c.video)&&validQuestion(c)&&(c.method==='written'?typeof c.explanation==='string'&&c.explanation.length<=10000:text(c.explanation,10000))&&(c.minutes===undefined||Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=120)&&(!c.image||typeof c.image==='string'&&c.image.length<=1500000&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(c.image)))}
 function validMiloQuips(quips) {
  return quips === undefined || (!!quips && typeof quips === 'object' && !Array.isArray(quips) &&
    Object.entries(quips).every(([id, lines]) => ['breadboard','multimeter','html','oscilloscope'].includes(id) &&
@@ -135,6 +206,7 @@ async function solutionRevision(chapter) {
  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 function checkAnswer(chapter, value){
+ if(chapter.method)fail(400,'Diese Methode hat eine eigene Abgabe.');
  if(chapter.format==='calculation'){
    if(!validCalculationInput(value,chapter.answers.length))fail(400,'Gib für jede gesuchte Grösse eine gültige Zahl ein.');
    return {answer:value,right:chapter.answers.every((item,index)=>calculationMatches(value[index],item))};
@@ -219,8 +291,27 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      )`).bind(user.group_id).all();
    return new Set(rows.results.map(row=>row.topic_id));
  }
- async function visible(db,user){const {data,version}=await dataset(db);const editable=user.role==='teacher'?await editableTopics(db,user):null;let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const topics=data.topics.filter(t=>!allowed||allowed.has(t.id)).map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin'&&!editable?.has(t.id))course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='calculation'){c.answers=c.answers.map(({label,unit})=>({label,unit}));c.correct=-1}else if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right){c.explanation='';delete c.explanationHtml;}});const automaticSolutions=Object.fromEntries(Object.entries(p.practice)
-   .filter(([index,item])=>t.course.chapters[index]&&item.last==='wrong'&&item.wrong>=3)
+ async function methodResults(db,user,topics){
+   if(!topics.some(t=>t.course.chapters.some(c=>c.method)))return [new Map(),new Map()];
+   const mine=await db.prepare('SELECT s.id,s.task,s.answer,s.points,f.filename,f.preview FROM submissions s LEFT JOIN submission_files f ON f.submission_id=s.id WHERE s.student=?').bind(user.id).all();
+   const attempts=await db.prepare('SELECT task,placement,points FROM cloze_results WHERE member_id=?').bind(user.id).all();
+   return [new Map(mine.results.map(r=>[r.task,r])),new Map(attempts.results.map(r=>[r.task,{placement:JSON.parse(r.placement),points:r.points}]))];
+ }
+ async function visible(db,user){const {data,version}=await dataset(db);const editable=user.role==='teacher'?await editableTopics(db,user):null;let allowed=null;if(user.role!=='admin'){const rows=await db.prepare('SELECT topic_id FROM topic_assignments WHERE group_id=?').bind(user.group_id||'').all();allowed=new Set(rows.results.map(r=>r.topic_id))}const progress=await db.prepare('SELECT topic_id,data FROM progress WHERE user_id=?').bind(user.user_id).all();const completed=new Map(progress.results.map(r=>[r.topic_id,JSON.parse(r.data)]));const available=data.topics.filter(t=>!allowed||allowed.has(t.id));const [submissions,attempts]=await methodResults(db,user,available);const topics=available.map(t=>{const p=readProgress(completed.get(t.id),t.course);const course=JSON.parse(JSON.stringify(t.course));if(user.role!=='admin'&&!editable?.has(t.id))course.chapters.forEach((c,i)=>{const right=p.practice[i]?.last?p.practice[i].last==='right':p.done.includes(i);if(c.format==='calculation'){c.answers=c.answers.map(({label,unit})=>({label,unit}));c.correct=-1}else if(c.format==='fill'){c.answers=[];c.correct=-1}else c.correct=right?p.answers[i]:-1;if(!right){c.explanation='';delete c.explanationHtml;}});course.chapters.forEach((c,i)=>{
+   if(!c.method)return;
+   p.done=p.done.filter(index=>index!==i);
+   if(c.method==='written'){
+     c.submission=submissions.get(c.task)??null;
+     if(c.submission)p.done.push(i);
+   }else if(c.method==='cloze'){
+     const {segments,tiles,key}=parseCloze(c);
+     c.attempt=attempts.get(c.task);
+     if(c.attempt?.points===key.length)p.done.push(i);
+     c.segments=segments;c.tiles=mix(tiles);
+     if(user.role!=='admin'&&!editable?.has(t.id)){delete c.template;delete c.extras;}
+   }
+ });const automaticSolutions=Object.fromEntries(Object.entries(p.practice)
+   .filter(([index,item])=>t.course.chapters[index]&&!t.course.chapters[index].method&&item.last==='wrong'&&item.wrong>=3)
    .map(([index])=>[index,lessonSolution(t.course.chapters[index])]));
  return {id:t.id,course,...(editable&&{editable:editable.has(t.id)}),automaticSolutions,done:p.done.filter(i=>i<course.chapters.length),current:Math.min(p.current||0,course.chapters.length-1),answers:p.answers,practice:p.practice}});return {topics,activeTopic:0,companion:data.companion,settings:effectiveSiteSettings(data.settings,user),version,user:{id:user.id,name:user.name,email:user.email,role:user.role,group_id:user.group_id,owner:!!user.owner}}}
  const duels = createDuels({ json, fail, uuid, dataset, checkAnswer });
@@ -423,6 +514,103 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
    }
    return json({ ok: true });
  }
+ if(url.pathname==='/api/methods'&&request.method==='GET'){
+   if(!isAdmin&&!isTeacher)fail(403,'Nur für Lehrpersonen und Admins verfügbar.');
+   return json(methodHelp);
+ }
+ if(url.pathname==='/api/cloze'&&request.method==='POST'){
+   const {topicId,task,placement}=await input();
+   const {data,version}=await dataset(db);
+   const c=data.topics.find(t=>t.id===topicId)?.course.chapters.find(c=>c.method==='cloze'&&c.task===task);
+   if(!c||(!isAdmin&&!await db.prepare('SELECT 1 FROM topic_assignments WHERE group_id=? AND topic_id=?').bind(user.group_id||'',topicId).first()))fail(403,'Keine Freigabe für diese Aufgabe.');
+   const {key,tiles}=parseCloze(c);
+   if(!Array.isArray(placement)||placement.length!==key.length)fail(400,'Bitte alle Lücken füllen.');
+   let points=0;
+   for(const [i,value] of placement.entries()){
+     const index=tiles.indexOf(value);
+     if(index<0)fail(400,'Ungültiger Baustein.');
+     tiles.splice(index,1);
+     if(value===key[i])points++;
+   }
+   const result=await db.prepare(`INSERT INTO cloze_results(member_id,task,placement,points)
+     SELECT ?,?,?,? FROM app_state WHERE id=1 AND version=?
+     ON CONFLICT(member_id,task) DO UPDATE SET placement=excluded.placement,points=excluded.points`)
+     .bind(user.id,task,JSON.stringify(placement),points,version).run();
+   if(!result.meta.changes)fail(409,'Aufgabe geändert. Bitte neu laden.');
+   return json({points,maximum:key.length});
+ }
+ if(url.pathname==='/api/submission-file'&&request.method==='GET'){
+   const id=url.searchParams.get('id')||'';
+   const row=await db.prepare(`SELECT s.student,s.task,f.filename,f.preview FROM submissions s
+     JOIN submission_files f ON f.submission_id=s.id WHERE s.id=? AND
+     (?=1 OR s.student=? OR (?=1 AND s.group_id=?))`)
+     .bind(id,+isAdmin,user.id,+isTeacher,user.group_id||'').first();
+   if(!row)fail(404,'Datei nicht gefunden.');
+   if(!isAdmin&&row.student===user.id){
+     const v=await visible(db,user);
+     if(!v.topics.some(t=>t.course.chapters.some(c=>c.submission?.id===id)))fail(404,'Datei nicht gefunden.');
+   }
+   const parts=await db.prepare('SELECT data FROM submission_parts WHERE submission_id=? ORDER BY part').bind(id).all();
+   const bytes=Uint8Array.from(atob(parts.results.map(p=>p.data).join('')),x=>x.charCodeAt(0));
+   const inline=row.preview&&url.searchParams.get('preview')==='1';
+   return new Response(bytes,{headers:{...security,
+     'Content-Security-Policy':"default-src 'none'; sandbox",
+     'Cross-Origin-Resource-Policy':'same-origin',
+     'Content-Type':inline?row.preview:'application/octet-stream',
+     'Content-Disposition':inline?'inline':"attachment; filename*=UTF-8''"+encodeURIComponent(row.filename).replace(/['()*]/g,x=>'%'+x.charCodeAt(0).toString(16))
+   }});
+ }
+ if(url.pathname==='/api/submissions'){
+   if(request.method==='POST'){
+     const b=await input(),v=await visible(db,user);
+     const c=v.topics.find(t=>t.id===b.topicId)?.course.chapters.find(c=>c.method==='written'&&c.task===b.task);
+     if(!c||user.role!=='user'||!user.group_id)fail(403,'Keine Freigabe für diese Aufgabe.');
+     const attachment=parseAttachment(b.file),answer=b.answer===undefined?'':b.answer;
+     if(typeof answer!=='string'||answer.length>10000||(!attachment&&!answer.trim()))fail(400,'Bitte eine Lösung mit maximal 10 000 Zeichen eingeben.');
+     const prompt=JSON.stringify({question:c.question,video:c.video,contentHtml:c.contentHtml,questionHtml:c.questionHtml,image:c.image,content:c.content});
+     const id=uuid();
+     const writes=[db.prepare(`INSERT OR IGNORE INTO submissions(id,task,student,group_id,title,prompt,answer,maximum)
+       SELECT ?,?,?,?,?,?,?,? FROM app_state WHERE id=1 AND version=?
+       AND EXISTS (SELECT 1 FROM topic_assignments WHERE group_id=? AND topic_id=?)`)
+       .bind(id,c.task,user.id,user.group_id,c.title,prompt,answer.trim(),c.maximum,v.version,user.group_id,b.topicId)];
+     // The new ID exists only if this attempt won the unique student/task insert.
+     if(attachment){
+       writes.push(db.prepare('INSERT INTO submission_files SELECT id,?,? FROM submissions WHERE id=?')
+         .bind(attachment.name,attachment.preview,id));
+       for(let offset=0;offset<attachment.data.length;offset+=400000){
+         writes.push(db.prepare('INSERT INTO submission_parts SELECT submission_id,?,? FROM submission_files WHERE submission_id=?')
+           .bind(offset/400000,attachment.data.slice(offset,offset+400000),id));
+       }
+     }
+     const [r]=await db.batch(writes);
+     if(!r.meta.changes)fail(409,'Schon abgegeben oder Aufgabe geändert. Bitte neu laden.');
+     return json(await visible(db,user));
+   }
+   if(!isAdmin&&!isTeacher)fail(403,'Nur für Lehrpersonen und Admins verfügbar.');
+   const scope=isAdmin?'1':'student<>? AND group_id=?';
+   const args=isAdmin?[]:[user.id,user.group_id||''];
+   if(request.method==='GET'){
+     if(url.searchParams.has('id')){
+       const row=await db.prepare('SELECT id,prompt,answer,filename,preview FROM submissions LEFT JOIN submission_files ON submission_id=id WHERE id=? AND '+scope).bind(url.searchParams.get('id'),...args).first();
+       if(!row)fail(403,'Keine Berechtigung.');
+       return json({...JSON.parse(row.prompt),answer:row.answer,id:row.id,filename:row.filename,preview:row.preview});
+     }
+     const rows=await db.prepare(`SELECT s.id,s.created,s.title,s.maximum,s.points,s.admin_locked,m.name,g.name AS team,r.name AS grader
+       FROM submissions s JOIN members m ON m.id=s.student LEFT JOIN learning_groups g ON g.id=s.group_id
+       LEFT JOIN members r ON r.id=s.graded_by WHERE s.id IN (SELECT id FROM submissions WHERE ${scope})
+       ORDER BY s.points IS NULL DESC,s.created DESC`).bind(...args).all();
+     return json(rows.results);
+   }
+   if(request.method==='PUT'){
+     const {id,points}=await input();
+     if(!Number.isInteger(points)||points<0||!text(id))fail(400,'Ungültige Punkte.');
+     const result=await db.prepare(`UPDATE submissions SET points=?,graded_by=?,admin_locked=?
+       WHERE id=? AND maximum>=? AND (admin_locked=0 OR ?=1) AND ${scope}`)
+       .bind(points,user.id,+isAdmin,id,points,+isAdmin,...args).run();
+     if(!result.meta.changes)fail(409,'Keine Berechtigung, Admin-Bewertung oder zu viele Punkte.');
+     return json({ok:true});
+   }
+ }
  if(url.pathname==='/api/state'&&request.method==='GET')return json(await visible(db,user));
  const groupAppearanceSave=url.pathname==='/api/groups/appearance'&&request.method==='PUT';
  const legacyBackground=url.pathname==='/api/settings/liquid-background';
@@ -513,7 +701,18 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
  for (const id of uploads) {
    if (!previousUploads.has(id) && (!env.mediaExists || !await env.mediaExists(id))) fail(400, 'Eine Mediendatei fehlt auf diesem Server.');
  }
- const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);return {id,course:t.course}});const next={topics,companion:b.companion,settings};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
+ const ids=new Set();const oldIds=new Set(old.data.topics.map(t=>t.id));const topics=b.topics.map(t=>{const id=t.id||uuid();if(typeof id!=='string'||id.length>100||ids.has(id)||t.id&&!oldIds.has(t.id))fail(400,'Ungültiger Oberbegriff.');ids.add(id);
+ const previous=old.data.topics.find(item=>item.id===id)?.course.chapters??[];
+ t.course.chapters=t.course.chapters.map((input,index)=>{
+   const {submission,attempt,segments,tiles,task,...c}=input;
+   if(c.method){
+     const fields=c.method==='written'?['content','contentHtml','question','questionHtml','image','video','maximum']:['template','extras','question','questionHtml'];
+     const oldChapter=previous[index];
+     c.task=oldChapter?.method===c.method&&oldChapter.task&&fields.every(key=>JSON.stringify(c[key])===JSON.stringify(oldChapter[key]))?oldChapter.task:uuid();
+   }
+   return c;
+ });
+ return {id,course:t.course}});const next={topics,companion:b.companion,settings};const encoded=JSON.stringify(next),token=uuid(),chunks=[];if(encoded.length>400000)for(let i=0;i<encoded.length;){let end=Math.min(encoded.length,i+200000);const unit=encoded.charCodeAt(end-1);if(unit>=0xD800&&unit<=0xDBFF)end--;chunks.push(encoded.slice(i,end));i=end;}const writes=chunks.map((chunk,i)=>db.prepare('INSERT INTO state_chunks(token,part,data) VALUES(?,?,?)').bind(token,i,chunk));const removed=JSON.stringify([...oldIds].filter(id=>!ids.has(id)));
  if(removed!=='[]'){
    for(const table of ['topic_assignments','progress','solution_views']){
      writes.push(db.prepare(`DELETE FROM ${table} WHERE topic_id IN (SELECT value FROM json_each(?))
@@ -561,7 +760,7 @@ export function createWorker(assets,seed,validateGame=game=>game===undefined){
      .bind(user.group_id || '', b.topicId).first()) fail(403, 'Dieser Lernbereich ist nicht freigegeben.');
    const { data } = await dataset(db);
    const chapter = data.topics.find(topic => topic.id === b.topicId)?.course.chapters[b.chapter];
-   if (!chapter) fail(404, 'Aufgabe nicht gefunden.');
+   if (!chapter||chapter.method) fail(404, 'Aufgabe nicht gefunden.');
    if(!isAdmin)await (await solutionViewWrite(db,user.id,b.topicId,b.chapter,chapter,'manual')).run();
    return json(lessonSolution(chapter));
  }

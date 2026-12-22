@@ -29,6 +29,16 @@ function calculationMatches(value,item){
  return Math.abs(number-item.value)<=item.tolerance+Number.EPSILON*Math.max(Math.abs(number),Math.abs(item.value));
 }
 function validQuestion(c){
+ if(c.method==='written')return Array.isArray(c.answers)&&!c.answers.length&&c.correct===0&&
+   Number.isInteger(c.maximum)&&c.maximum>=1&&c.maximum<=1000;
+ if(c.method==='cloze'){
+   if(typeof c.template!=='string'||c.template.length>5000||!Array.isArray(c.extras)||c.extras.length>20||
+     !c.extras.every(value=>typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=100))return false;
+   const parts=c.template.split(/\[\[([^\[\]\n]+)\]\]/g);
+   return Array.isArray(c.answers)&&!c.answers.length&&c.correct===0&&parts.length>=3&&parts.length<=41&&
+     parts.every((part,index)=>index%2?part.trim().length>0&&part.trim().length<=100:!(/\[\[|\]\]/.test(part)));
+ }
+ if(c.method!==undefined)return false;
  if(c.format==='calculation')return validCalculation(c);
  const fill=c.format==='fill';
  const image=c.format==='image';
@@ -558,7 +568,11 @@ function technicalCourse(){
    ${nextLearningTopicMarkup()}
    <section class="quiz glass question-card" id="quiz" aria-labelledby="active-question">
      <div class="question-prompt">${questionPrompt(chapter.question, language, chapter.questionHtml)}</div>
-     <form id="quiz-form">
+     ${chapter.method==='written'&&typeof writtenLesson==='function'?
+       `<div class="lesson-body">${formattedChapterText(chapter,'content')}</div>
+       ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Kapitelbild">`:''}
+       ${writtenLesson(chapter)}`:
+       chapter.method==='cloze'?'<div id="cloze-game"></div>':`<form id="quiz-form">
        ${quizFields(chapter,retry||item?.last==='skip'?undefined:state.answers[index],language)}
        ${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong>${right?`<div class="formatted-text">${formattedChapterText(chapter,'explanation')}</div>`:''}</div>`:''}
        <div class="lesson-actions">
@@ -567,7 +581,7 @@ function technicalCourse(){
          ${typeof learningGames==='undefined'?'':learningGames.replayMarkup()}
          ${right&&index<questions.length-1?`<button class="secondary" type="button" onclick="openFooterQuestion(${index+1})">Nächste Frage →</button>`:''}
        </div>
-     </form>
+     </form>`}
    </section>
    ${automatic?solutionControl(chapter,automatic):''}
    ${needsPractice(item)?repetitionMarkup(chapter.repetition):''}
@@ -576,11 +590,11 @@ function technicalCourse(){
      ${chapter.image?`<img class="lesson-image" src="${esc(chapter.image)}" alt="Illustration zu ${esc(chapter.title)}">`:''}
      <div class="lesson-body">${formattedChapterText(chapter,'content')}</div>
      ${lessonVideo(chapter)}
-     ${automatic?'':solutionControl(chapter)}
+     ${automatic||chapter.method?'':solutionControl(chapter)}
    </details>
  </div>`;
 }
-function course(){if(technicalEdition)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${formattedChapterText(c,'content')}</div>${lessonVideo(c)}${solutionControl(c,state.topics[state.activeTopic].automaticSolutions?.[i])}${needsPractice(state.topics[state.activeTopic].practice?.[i])?repetitionMarkup(c.repetition):''}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?formattedChapterText(c,'explanation'):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
+function course(){if(technicalEdition||state.course.chapters[state.current]?.method)return technicalCourse();const i=state.current,c=state.course.chapters[i],checked=Object.hasOwn(state.answers,i),right=(state.topics[state.activeTopic].practice?.[i]?.last??(state.done.includes(i)?'right':'wrong'))==='right';return `${heading('DEIN LERNPFAD',esc(state.course.title),'Schritt für Schritt entdecken. Jederzeit zurückspringen und vertiefen.')}${path()}<div class="lesson-layout"><div><article class="lesson glass"><span class="eyebrow">${isPractice(state.course)?'AUFGABE':'KAPITEL'} ${String(i+1).padStart(2,'0')} &nbsp; / &nbsp; ${c.minutes||5} MINUTEN LESEZEIT</span><h2>${esc(c.subtitle)}</h2>${c.image?`<img class="lesson-image" src="${esc(c.image)}" alt="Illustration zu ${esc(c.title)}">`:technicalEdition ? '' : `<div class="lesson-visual" aria-label="Sonne, Erde und Natur">☀ <span>→</span> ◉ <span>→</span> ♧</div>`}<div class="lesson-body">${formattedChapterText(c,'content')}</div>${lessonVideo(c)}${solutionControl(c,state.topics[state.activeTopic].automaticSolutions?.[i])}${needsPractice(state.topics[state.activeTopic].practice?.[i])?repetitionMarkup(c.repetition):''}<div class="lesson-actions"><button class="secondary" onclick="${i?'openChapter('+(i-1)+')':"navigate('home')"}">← ${i?'Vorheriges Kapitel':'Zur Übersicht'}</button><button class="secondary" onclick="document.getElementById('quiz').scrollIntoView({behavior:'smooth'})">Wissen testen ↓</button></div></article><section class="quiz glass" id="quiz"><span class="eyebrow">DEIN AHA-CHECK</span><h3 class="quiz-question">${c.questionHtml?safeQuestionHtml(c.questionHtml):esc(c.question)}</h3><form id="quiz-form">${quizFields(c,state.answers[i])}${checked?`<div class="feedback ${right?'':'wrong'}" role="status"><strong>${right?'✓ Genau richtig!':'Noch nicht ganz. Probiere es nochmals.'}</strong><br>${right?formattedChapterText(c,'explanation'):'Lies den Inhalt bei Bedarf noch einmal und wähle eine andere Antwort.'}</div>`:''}<div class="lesson-actions"><button class="primary" type="submit">${right?'Erneut prüfen':'Antwort prüfen'} <span>↗</span></button>${right?`<button class="secondary" type="button" onclick="${i<state.course.chapters.length-1?'openChapter('+(i+1)+')':"navigate('home');toast('Geschafft! Du hast den Kurs durchgearbeitet.')"}">${i<state.course.chapters.length-1?'Nächstes Kapitel →':'Zur Kursübersicht ✓'}</button>`:''}</div></form></section></div><aside class="lesson-aside glass"><span class="eyebrow">DEINE ETAPPEN</span><h3>Ein klarer Weg.</h3>${state.course.chapters.map((c,j)=>`<button class="chapter-link ${i===j?'selected':''}" onclick="openChapter(${j})"><span>${state.done.includes(j)?'✓':String(j+1).padStart(2,'0')}</span>${esc(c.title)}</button>`).join('')}<p class="note">Du bestimmst das Tempo. Alle Kapitel sind jederzeit zugänglich.</p></aside></div>`}
 function review(){if(technicalEdition)return technicalReview();const completed=state.done;return `${heading('WISSEN, DAS BLEIBT','Ein zweiter Blick. Ein tieferes Verständnis.','Wiederhole abgeschlossene Kapitel und festige dein Wissen.')}<div class="glass admin-card">${completed.length?completed.map(i=>`<button class="chapter-link" onclick="openChapter(${i})"><span>↻</span><div><strong>${esc(state.course.chapters[i].title)}</strong><br>${esc(state.course.chapters[i].subtitle)}</div><span style="margin-left:auto">↗</span></button>`).join(''):`<div class="empty"><span style="font-size:40px;color:#b29dca">↻</span><h2>Dein Wissen wächst mit dir.</h2><p>Schliesse deinen ersten Wissenscheck ab. Danach findest du das Kapitel hier zum Wiederholen.</p><button class="primary" onclick="openChapter(0)">Erstes Kapitel entdecken ↗</button></div>`}</div>`}
 function editorQuizFields(chapter){
  const fill=chapter.format==='fill';
@@ -591,9 +605,11 @@ function editorQuizFields(chapter){
    <option value="choice" ${fill||image||calculation?'':'selected'}>Auswahl · 2 bis 5 Antworten</option>
    ${serverMode?`<option value="image" ${image?'selected':''}>Bildauswahl · 2 bis 5 Bilder</option>`:''}
    ${serverMode?`<option value="calculation" ${calculation?'selected':''}>Elektrotechnik · Berechnung</option>`:''}
+   ${serverMode?`<option value="cloze" ${chapter.method==='cloze'?'selected':''}>Lückentext · Drag &amp; Drop</option>
+   <option value="written" ${chapter.method==='written'?'selected':''}>Freitext mit Bewertung</option>`:''}
    <option value="fill" ${fill?'selected':''}>Lückentext</option>
  </select>
- <fieldset id="editor-choice" ${fill||image||calculation?'hidden disabled':''}>
+ <fieldset id="editor-choice" ${fill||image||calculation||chapter.method?'hidden disabled':''}>
    <legend>Auswahlantworten · eine richtige Antwort markieren</legend>
    ${Array.from({length:5},(_,index)=>`<div class="answer-edit">
      <input type="radio" name="correct" value="${index}" ${!fill&&chapter.correct===index?'checked':''}
@@ -632,7 +648,13 @@ function editorQuizFields(chapter){
    <legend>Lückentext</legend>
    <label for="fill-solutions">Akzeptierte Lösungen · eine pro Zeile</label>
    <textarea id="fill-solutions" name="solutions" required>${fill?esc(chapter.answers.join('\n')):''}</textarea>
- </fieldset>`;
+ </fieldset>
+ ${serverMode&&typeof clozeEditor==='function'?clozeEditor(chapter):''}
+ ${serverMode?`<fieldset id="editor-written" ${chapter.method==='written'?'':'hidden disabled'}>
+   <legend>Freitext mit Bewertung</legend>
+   <label>Maximale Punkte <input name="maximum" type="number" min="1" max="1000" required value="${chapter.maximum??10}"></label>
+   <p>Ergänze den Arbeitsauftrag. Ein Bild oder Video kannst du unter «Lerninhalt» hinterlegen.</p>
+ </fieldset>`:''}`;
 }
 function readEditorAnswers(fields){
  if(fields.get('format')==='fill'){
@@ -1063,9 +1085,9 @@ function mountEditorForm(form) {
  ].map(field=>({...field,read:mountRichEditor(form,field.key,field.id)}));
  const format=document.querySelector('#quiz-format');
  format.onchange=()=>{
-   for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image'],['editor-calculation','calculation']]){
+   for(const [id,value] of [['editor-choice','choice'],['editor-fill','fill'],['editor-image','image'],['editor-calculation','calculation'],['gaps','cloze'],['editor-written','written']]){
      const fieldset=document.querySelector('#'+id);
-     fieldset.disabled=fieldset.hidden=format.value!==value;
+     if(fieldset)fieldset.disabled=fieldset.hidden=format.value!==value;
    }
  };
  const root=document.querySelector('.editor-tabs');
@@ -1097,11 +1119,12 @@ function mountEditorForm(form) {
    event.preventDefault();
    const topic=state.topics[state.activeTopic],index=editorIndex,old=topic.course.chapters[index];
    const fields=new FormData(form),file=document.querySelector('#image').files[0];
+   const written=fields.get('format')==='written';
    const formatted={};
    for(const {key,id,label,panel,limit,htmlLimit,read} of richFields){
      const htmlKey=key+'Html';
      const {text,html}=read?.()??{text:fields.get(key).trim(),html:old[htmlKey]};
-     if(!text.trim()||text.length>limit||(html?.length??0)>htmlLimit){
+     if((!written&&!text.trim())||text.length>limit||(html?.length??0)>htmlLimit){
        selectEditorTab(panel);
        form.querySelector('#'+(read?id+'-rich-text':id))?.focus?.();
        return toast(label+' muss Text enthalten und darf höchstens '+limit+' Zeichen umfassen.');
@@ -1110,20 +1133,34 @@ function mountEditorForm(form) {
      formatted[htmlKey]=html;
    }
    let image=fields.get('removeImage')?undefined:old.image;
+   const method=['written','cloze'].includes(fields.get('format'))?fields.get('format'):null;
    const usesImages=fields.get('format')==='image';
    const usesCalculation=fields.get('format')==='calculation';
    const updated={
-     ...old, ...(usesImages||usesCalculation?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
+     ...old, ...(usesImages||usesCalculation||method?{}:readEditorAnswers(fields)), title:fields.get('title').trim(), subtitle:fields.get('subtitle').trim(),
      ...formatted, minutes:Number(fields.get('minutes'))
    };
    for(const {key} of richFields){
      if(updated[key+'Html']===undefined)delete updated[key+'Html'];
    }
-   if(fields.get('format')==='choice')delete updated.format;
+   for(const key of ['method','template','extras','maximum','submission','attempt','tiles','segments'])delete updated[key];
+   if(method){
+     updated.method=method;
+     updated.answers=[];
+     updated.correct=0;
+     if(method==='written')updated.maximum=Number(fields.get('maximum'));
+     else{
+       const gaps=readCloze(form);
+       if(!gaps)return toast('Bitte einen gültigen Lückentext eingeben.');
+       updated.template=gaps.template;
+       updated.extras=gaps.extras;
+     }
+   }
+   if(method||fields.get('format')==='choice')delete updated.format;
    delete updated.diagram;
    delete updated.givens;
    const courseTitle=fields.get('courseTitle').trim();
-   if(!updated.title||!updated.subtitle||!updated.content||!updated.question||(!usesImages&&!usesCalculation&&!validQuestion(updated))||!updated.explanation||!courseTitle) {
+   if(!updated.title||!updated.subtitle||(!written&&(!updated.content||!updated.question||!updated.explanation))||(!method&&!usesImages&&!usesCalculation&&!validQuestion(updated))||!courseTitle) {
      return toast('Bitte alle Felder ausfüllen und die richtigen Antworten prüfen.');
    }
    const button=form.querySelector('button[type="submit"]');
@@ -1146,6 +1183,9 @@ function mountEditorForm(form) {
      const repetition=await readEditorRepetition(form,old);
      if(!form.isConnected||state.topics[state.activeTopic]!==topic||editorIndex!==index) {
        return toast('Der Lernbereich wurde gewechselt. Bitte den Beitrag erneut öffnen und speichern.');
+     }
+     if(written&&!updated.content.trim()&&!updated.question.trim()&&!image&&!video){
+       throw new Error('Ergänze einen Arbeitsauftrag, ein Bild oder ein Video.');
      }
      if(repetition)updated.repetition=repetition;
      else delete updated.repetition;
@@ -1194,6 +1234,8 @@ if(technicalEdition){
  applyThemeBackground(state.settings.theme);
 }
 renderLearningFooter();
+if(view==='methods'&&typeof renderMethods==='function'){renderMethods();return}
+if(view==='inbox'&&typeof renderInbox==='function'){renderInbox();return}
 if(view==='overview-editor'&&typeof renderOverviewEditor==='function'){renderOverviewEditor();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(view==='settings'&&typeof renderSiteSettings==='function'){renderSiteSettings();if(typeof syncMiloTask==='function')syncMiloTask();return}
 if(technicalEdition){
@@ -1223,6 +1265,7 @@ if(!state.topics.length){
  return;
 }document.querySelector('#content').innerHTML=(!technicalEdition&&view!=='admin'?topicSelector():'')+({home,course,review,admin}[view]||home)();
 mountOverviewWidgets();
+if(view==='course'&&typeof mountCloze==='function')mountCloze();
 if(view==='home'&&typeof updateFeedbackInboxLinks==='function')updateFeedbackInboxLinks();
 document.querySelectorAll('[data-load-video]').forEach(button=>{button.onclick=loadLessonVideo});
 document.querySelectorAll('[data-show-solution]').forEach(button=>{button.onclick=showLessonSolution});

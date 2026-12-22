@@ -71,6 +71,27 @@
       "when": 1797599547357,
       "tag": "0010_feedback_deleted",
       "breakpoints": false
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797922459868,
+      "tag": "0011_written_submissions",
+      "breakpoints": false
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797922459869,
+      "tag": "0012_cloze_results",
+      "breakpoints": false
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797922459869,
+      "tag": "0013_submission_attachments",
+      "breakpoints": false
     }
   ]
 }

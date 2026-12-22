@@ -3,7 +3,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
   const lifetime = 24 * 60 * 60 * 1000;
   const countdown = 5000;
   const feedbackTime = 8000;
-  const isPractice = topic => ['html-practice', 'css-practice'].includes(topic.course.kind);
+  const isPractice = topic => ['html-practice', 'css-practice'].includes(topic.course.kind)&&topic.course.chapters.some(chapter=>!chapter.method);
   const decode = row => ({ ...row, data: JSON.parse(row.data) });
   const ids = row => [row.challenger_id, row.opponent_id];
   const find = (db, id) => db.prepare('SELECT * FROM duels WHERE id=?').bind(id).first();
@@ -130,7 +130,7 @@ export function createDuels({ json, fail, uuid, dataset, checkAnswer, clock = Da
     const { data: catalog } = await dataset(db);
     const topics = catalog.topics.filter(topic => selected.includes(topic.id) && isPractice(topic));
     if (topics.length !== selected.length) fail(400, 'Wähle freigegebene HTML- oder CSS-Lernpfade.');
-    const questions = topics.flatMap(topic => topic.course.chapters.map(({ title, question, questionHtml, format, answers, correct, explanation, explanationHtml, givens, diagram }) =>
+    const questions = topics.flatMap(topic => topic.course.chapters.filter(chapter=>!chapter.method).map(({ title, question, questionHtml, format, answers, correct, explanation, explanationHtml, givens, diagram }) =>
       ({ title, question, questionHtml, format, answers, correct, explanation, explanationHtml, givens, diagram, language:topic.course.kind==='css-practice'?'CSS':'HTML' })));
     for(let index=questions.length-1;index>0;index--){
       const swapIndex=Math.floor(Math.random()*(index+1));
