@@ -285,10 +285,10 @@ function calculationFields(answers,values){
 function calculationSolution(answers){
  return `<ul>${answers.map(item=>`<li>${esc(item.label)} = ${esc(item.value)} ${esc(item.unit)}</li>`).join('')}</ul>`;
 }
-function quizFields(chapter, answer, language='HTML'){
+function quizFields(chapter, answer, language){
  if(chapter.format==='calculation')return calculationContext(chapter)+calculationFields(chapter.answers,answer);
  if(chapter.format==='image')return imageQuizChoices(chapter.answers,answer);
- if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">Fehlenden ${language}-Teil eingeben</label>
+ if(chapter.format==='fill') return `<label class="answer-prompt" for="quiz-answer">${language?`Fehlenden ${language}-Teil eingeben`:'Antwort eingeben'}</label>
    <input class="quiz-answer" id="quiz-answer" name="answer" type="text" required maxlength="200"
    autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(answer)}">`;
  const instruction=chapter.answers.length===2&&chapter.answers[0]==='Richtig'&&chapter.answers[1]==='Falsch'
@@ -553,7 +553,7 @@ function focusNextLearningTopic(){
  }
 }
 function technicalCourse(){
- const language=state.course.kind==='css-practice'?'CSS':'HTML';
+ const language=state.course.kind==='css-practice'?'CSS':state.course.kind==='html-practice'?'HTML':undefined;
  const index=state.current,questions=state.course.chapters,chapter=questions[index];
  const item=state.topics[state.activeTopic].practice?.[index];
  const retry=freshPractice?.topicIndex===state.activeTopic&&freshPractice.questionIndex===index;
