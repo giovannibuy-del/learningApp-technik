@@ -195,13 +195,21 @@ function mountCloze(){
  let selected=null,busy=false,drag=null;
  root.innerHTML=`<p>Ziehe die Bausteine in die Lücken oder wähle zuerst einen Baustein und dann eine Lücke. Zwei belegte Lücken tauschen ihre Plätze. Erneutes Auswählen entfernt den Baustein.</p>
  <div class="gap-bank" aria-label="Bausteine"></div><div class="gap-copy"></div>
- <p role="status"></p><button class="primary check-gaps">Prüfen</button> <button class="secondary clear-gaps">Zurücksetzen</button>`;
+ <p role="status"></p>
+ <div class="lesson-actions gap-actions">
+   <button type="button" class="primary check-gaps">Prüfen</button>
+   <button type="button" class="secondary clear-gaps">Zurücksetzen</button>
+   <button type="button" class="secondary next-gap-question" hidden>Nächste Frage →</button>
+ </div>`;
  const bank=root.querySelector('.gap-bank'),copy=root.querySelector('.gap-copy'),status=root.querySelector('[role=status]'),check=root.querySelector('.check-gaps');
+ const next=root.querySelector('.next-gap-question');
+ next.onclick=()=>openFooterQuestion(chapter+1);
  const chip=(id,index)=>`<button type="button" class="gap-chip" data-tile="${id??''}" data-slot="${index}" aria-pressed="${id!==null&&id===selected}" aria-label="${index<0?'Baustein':'Lücke '+(index+1)} · ${id===null?'leer':esc(tiles[id])}">${id===null?'Lücke '+(index+1):esc(tiles[id])}</button>`;
  function draw(focus){
    bank.innerHTML=tiles.map((_,j)=>slots.includes(j)?'':chip(j,-1)).join('')||'Hier ablegen zum Entfernen';
    copy.innerHTML=segments.map((s,i)=>esc(s)+(i<slots.length?chip(slots[i],i):'')).join('');
    check.disabled=busy||slots.includes(null);
+   next.hidden=busy||attempt?.points!==slots.length||chapter+1>=topic.course.chapters.length;
    status.textContent=selected!==null?tiles[selected]+' ausgewählt':attempt?
      attempt.points+' von '+slots.length+' Punkten · '+(attempt.points===slots.length?'Alles richtig!':'Versuche es erneut.'):
      slots.filter(x=>x!==null).length+' von '+slots.length+' Lücken gefüllt';
