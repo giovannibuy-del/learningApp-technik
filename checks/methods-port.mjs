@@ -85,6 +85,11 @@ const faq=await call('teacher','/api/methods');
 const app=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
 const formatSelect=app.match(/<select id="quiz-format"[\s\S]+?<\/select>/)[0];
 assert.deepEqual(Object.keys(faq).sort(),[...formatSelect.matchAll(/<option value="(\w+)"/g)].map(m=>m[1]).sort());
+for(const method of Object.keys(faq)){
+  const image=readFileSync(new URL('../dist/assets/methods/'+method+'.png',import.meta.url));
+  assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert(faq[method].example.trim().length>20);
+}
 await call('alpha','/api/methods','GET',undefined,403);
 assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
 const restore=join(backupDir,'restored.sqlite');

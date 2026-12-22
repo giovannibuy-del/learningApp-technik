@@ -303,3 +303,7 @@ button.danger-button:hover { background: #fff0f0; }
   background:var(--surface);color:var(--ink);border-color:var(--line);
 }
 [data-edition="technik"] .gap-chip[aria-pressed="true"] {outline:2px solid var(--accent)}
+
+.method-example-image {margin:16px 0 0}
+.method-example-image img {display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:14px}
+.method-example-image figcaption {padding:6px 2px;color:var(--muted);font-size:.8rem}

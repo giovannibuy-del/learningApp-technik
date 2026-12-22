@@ -87,7 +87,7 @@ if(serverMode&&(sessionUser.role==='teacher'||sessionUser.role==='admin')){
  inboxButton.dataset.view='inbox';
  inboxButton.onclick=()=>navigate('inbox');
  document.querySelector('[data-view="admin"]').before(inboxButton);
- inboxButton.textContent='Abgaben';
+ inboxButton.innerHTML='<span aria-hidden="true">▣</span> Abgaben<small hidden></small>';
  refreshCount();
  setInterval(()=>{if(!document.hidden)refreshCount()},30000);
 }
@@ -95,7 +95,10 @@ async function refreshCount(){
  try{
    const rows=await api('/api/submissions');
    const count=rows.filter(r=>r.points===null).length;
-   inboxButton.textContent=count?'Abgaben · '+count+' offen':'Abgaben';
+   const badge=inboxButton.querySelector('small');
+   badge.textContent=count?String(count):'';
+   badge.hidden=!count;
+   inboxButton.setAttribute('aria-label',count?`Abgaben · ${count} offen`:'Abgaben');
    return rows;
  }catch(e){toast(e.message)}
 }
@@ -302,9 +305,18 @@ async function renderMethods(){
  try{
    const methods=await api('/api/methods');
    const questions={create:'Wie lege ich die Aufgabe an?',learn:'Wie lösen Lernende die Aufgabe?',score:'Wie wird bewertet?',example:'Beispiel',limits:'Was ist zu beachten?'};
-   list.innerHTML=Object.values(methods).map(m=>`
+   const illustrations={
+     choice:'Auswahlfrage zum HTML-Link mit drei Antwortmöglichkeiten',
+     fill:'HTML-Bildtag mit einem Eingabefeld für das fehlende Attribut',
+     image:'Zwei Antwortbilder mit Widerstands- und Kondensatorsymbol',
+     calculation:'Schaltbild mit 5 Volt und 1 Kiloohm sowie Eingabefeld für den Strom in Milliampere',
+     cloze:'Drei Bausteine und ein Satz mit einer belegten und einer leeren Lücke',
+     written:'Freitextantwort mit Fotoanhang und einer Bewertung von vier Punkten'
+   };
+   list.innerHTML=Object.entries(methods).map(([id,m])=>`
      <details class="glass method-card">
        <summary><strong>${esc(m.title)}</strong><span>${esc(m.mode)}</span><p>${esc(m.summary)}</p></summary>
+       ${illustrations[id]?`<figure class="method-example-image"><img src="/assets/methods/${id}.png" width="810" height="350" loading="lazy" alt="${esc(illustrations[id])}"><figcaption>Beispielansicht der Aufgabe</figcaption></figure>`:''}
        <dl>${Object.entries(questions).map(([key,q])=>`<div><dt>${q}</dt><dd>${esc(m[key])}</dd></div>`).join('')}</dl>
      </details>`).join('');
  }catch(error){list.textContent=error.message}
