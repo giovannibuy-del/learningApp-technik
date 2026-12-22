@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 const fields = ['title','subtitle','content','contentHtml','question','questionHtml','format','answers','correct',
-  'explanation','explanationHtml','minutes','givens','diagram','image','video','repetition'];
+  'method','template','extras','maximum','explanation','explanationHtml','minutes','givens','diagram','image','video','repetition'];
 const required = ['title','subtitle','content','question','answers','correct','explanation'];
 const id = { type:'string', minLength:1 };
 const chapter = { type:'integer', minimum:1 };
@@ -10,6 +10,9 @@ function schema(properties, mandatory=[]){
 }
 const changes = schema(Object.fromEntries(fields.map(key=>[key,{}])));
 export const tools = [
+  {name:'create_learning_paths',description:'Legt nach ausdrücklicher Freigabe mehrere neue Netzwerk-Lernpfade in einem Schritt an. Bestehende Lernpfade bleiben erhalten.',
+   inputSchema:schema({courses:{type:'array',minItems:1,maxItems:10,items:{type:'object'}},apply:{const:true}},['courses','apply']),
+   annotations:{readOnlyHint:false,destructiveHint:false}},
   {name:'search_courses',description:'Durchsucht Lernpfade und Aufgabentitel. Ohne Suchtext wird der Katalog angezeigt.',
     inputSchema:schema({query:{type:'string'}}),annotations:{readOnlyHint:true}},
   {name:'read_chapter',description:'Liest eine bearbeitbare Aufgabe. Aufgabennummern beginnen bei 1.',
@@ -54,6 +57,23 @@ export function contentTools(api){
       return {saved:true,courseId:topic.id,chapter:pending.index+1,version:saved.version};
     }
     const state=await stateForEditing();
+    if(name==='create_learning_paths'){
+      if(state.user.role!=='admin'||args.apply!==true)throw new Error('Admin-Freigabe erforderlich.');
+      const courses=args.courses;
+      if(!Array.isArray(courses)||!courses.length||courses.length>10)throw new Error('Erwartet 1 bis 10 Lernpfade.');
+      const titles=new Set(state.topics.map(topic=>topic.course.title.trim().toLowerCase()));
+      const topics=state.topics.map(({id,course})=>({id,course}));
+      for(const course of courses){
+        if(typeof course?.title!=='string'||!course.title.trim()||!Array.isArray(course.chapters)||!course.chapters.length||course.chapters.length>20)
+          throw new Error('Jeder Lernpfad benötigt einen Titel und 1 bis 20 Aufgaben.');
+        const key=course.title.trim().toLowerCase();
+        if(titles.has(key))throw new Error('Lernpfad existiert bereits: '+course.title);
+        titles.add(key);
+        topics.push({course:{title:course.title.trim(),kind:'network-training',chapters:course.chapters}});
+      }
+      const saved=await api('/api/state',{topics,companion:state.companion,version:state.version});
+      return {courses:saved.topics.slice(-courses.length).map(({id,course})=>({id,title:course.title,chapters:course.chapters.length}))};
+    }
     if(name==='search_courses'){
       if(args.query!==undefined&&typeof args.query!=='string')throw new Error('Der Suchtext muss Text sein.');
       const query=(args.query??'').trim().toLowerCase();
@@ -76,7 +96,7 @@ export function contentTools(api){
     const patch=args.changes;
     if(!patch||Array.isArray(patch)||typeof patch!=='object'||!Object.keys(patch).length||
        !Object.keys(patch).every(key=>fields.includes(key)))throw new Error('Keine gültigen Änderungen angegeben.');
-    const limit=['html-practice','css-practice'].includes(topic.course.kind)?5:12;
+    const limit=['html-practice','css-practice'].includes(topic.course.kind)?5:topic.course.kind==='network-training'?20:12;
     if(!before&&index>=limit)throw new Error('Dieser Lernpfad hat bereits die maximale Anzahl Aufgaben.');
     const after={...before,...patch};
     for(const key of ['content','question','explanation']){
